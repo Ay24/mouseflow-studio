@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 280" width="100%" height="280">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#08090d"/>
+      <stop offset="55%" stop-color="#0f131c"/>
+      <stop offset="100%" stop-color="#141926"/>
+    </linearGradient>
+    <linearGradient id="cyanGlow" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#00e5ff" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#00e5ff" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#00e5ff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="brassGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f3d574"/>
+      <stop offset="50%" stop-color="#d4af37"/>
+      <stop offset="100%" stop-color="#9e7b1b"/>
+    </linearGradient>
+    <radialGradient id="spotCyan" cx="22%" cy="50%" r="45%">
+      <stop offset="0%" stop-color="#00e5ff" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#00e5ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="spotBrass" cx="82%" cy="35%" r="40%">
+      <stop offset="0%" stop-color="#d4af37" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#d4af37" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1200" height="280" rx="16" fill="url(#bg)"/>
+  <rect width="1200" height="280" rx="16" fill="url(#spotCyan)"/>
+  <rect width="1200" height="280" rx="16" fill="url(#spotBrass)"/>
+  <rect x="1" y="1" width="1198" height="278" rx="15" fill="none" stroke="#232938" stroke-width="1.5"/>
+
+  <!-- Subtle Grid -->
+  <g stroke="#1b2130" stroke-width="1" opacity="0.5">
+    <line x1="0" y1="70" x2="1200" y2="70"/>
+    <line x1="0" y1="140" x2="1200" y2="140"/>
+    <line x1="0" y1="210" x2="1200" y2="210"/>
+    <line x1="300" y1="0" x2="300" y2="280"/>
+    <line x1="600" y1="0" x2="600" y2="280"/>
+    <line x1="900" y1="0" x2="900" y2="280"/>
+  </g>
+
+  <!-- Stylized Ergonomic Mouse Emblem (Left) -->
+  <g transform="translate(105, 58)">
+    <rect x="0" y="0" width="96" height="156" rx="46" fill="#0d1017" stroke="url(#brassGrad)" stroke-width="2.5"/>
+    <line x1="48" y1="6" x2="48" y2="62" stroke="#232938" stroke-width="2"/>
+    <rect x="41" y="22" width="14" height="32" rx="7" fill="url(#brassGrad)"/>
+    <path d="M 10 88 Q 4 115 16 140" fill="none" stroke="#00e5ff" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="48" cy="74" r="3.5" fill="#00e5ff"/>
+  </g>
+
+  <!-- Title & Tagline -->
+  <text x="245" y="112" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif" font-size="50" font-weight="800" letter-spacing="1.5" fill="#ffffff">
+    MOUSEFLOW <tspan fill="url(#brassGrad)">STUDIO</tspan>
+  </text>
+  <text x="247" y="150" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif" font-size="18" font-weight="500" fill="#9ca3af">
+    Universal Zero-Lag Gesture Engine &bull; Smart Per-App Profiles &bull; 3D Hardware Twin
+  </text>
+
+  <!-- Feature Pills -->
+  <g transform="translate(247, 178)" font-family="Consolas, monospace" font-size="12" font-weight="600">
+    <rect x="0" y="0" width="148" height="28" rx="6" fill="#121722" stroke="#00e5ff" stroke-opacity="0.45"/>
+    <text x="74" y="18" text-anchor="middle" fill="#00e5ff">5x 3D ARCHETYPES</text>
+
+    <rect x="162" y="0" width="148" height="28" rx="6" fill="#121722" stroke="#d4af37" stroke-opacity="0.5"/>
+    <text x="236" y="18" text-anchor="middle" fill="#f3d574">8-WAY FLICKS</text>
+
+    <rect x="324" y="0" width="164" height="28" rx="6" fill="#121722" stroke="#10b981" stroke-opacity="0.5"/>
+    <text x="406" y="18" text-anchor="middle" fill="#34d399">ZERO-LAG HOOKS</text>
+
+    <rect x="502" y="0" width="168" height="28" rx="6" fill="#121722" stroke="#3b82f6" stroke-opacity="0.5"/>
+    <text x="586" y="18" text-anchor="middle" fill="#60a5fa">PER-APP PROFILES</text>
+  </g>
+
+  <!-- Bottom Accent Line -->
+  <rect x="120" y="276" width="960" height="2" fill="url(#cyanGlow)"/>
+</svg>
