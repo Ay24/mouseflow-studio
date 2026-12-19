@@ -8,7 +8,7 @@ Includes an optional native Win32 HID adapter bridge (with out-of-the-box suppor
 
 ## Features
 
-- **Universal Compatibility**: Works immediately via Win32 Low-Level Hooks (`WH_MOUSE_LL` / `WH_KEYBOARD_LL`) on Logitech MX Master, Keychron M6, Rapoo MT760, Amkette XS Flow Plus, gaming mice, and standard 5-button mice.
+- **Universal Compatibility**: Works immediately via Win32 Low-Level Hooks (`WH_MOUSE_LL` / `WH_KEYBOARD_LL`) on Logitech MX Master, Keychron M6, Rapoo MT760, Amkette XS Flow Plus, gaming mice, and standard 5-button mice. See [SUPPORTED_MICE.md](SUPPORTED_MICE.md) for the full compatibility guide.
 - **Zero-Lag Async Engine**: `WM_MOUSEMOVE` fast-path bypass + background `action_queue` worker ensures cursor movement stays at full native 500–1000 Hz responsiveness with zero stutters.
 - **8-Way Directional Flick Gestures**: Hold any side button (or thumb wing button) and flick to snap windows, maximize/minimize, open Task View, or manage tabs.
 - **Full Trackpad Emulation**:
