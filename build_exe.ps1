@@ -2,7 +2,7 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 
 python -m PyInstaller --noconfirm --clean --onefile --windowed `
-  --name UniversalMouseStudio `
+  --name MouseFlowStudio `
   --icon "$root\app\studio.ico" `
   --distpath "$root\dist" `
   --workpath "$root\build" `
@@ -16,4 +16,4 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed `
   --add-data "$root\web\images;web\images" `
   "$root\app\universal_mouse_studio.py"
 
-Write-Host "`nBuild complete: $root\dist\UniversalMouseStudio.exe"
+Write-Host "`nBuild complete: $root\dist\MouseFlowStudio.exe"

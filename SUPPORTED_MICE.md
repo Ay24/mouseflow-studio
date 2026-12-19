@@ -1,6 +1,6 @@
 # Supported Mice Compatibility Guide
 
-> **Note:** Universal Mouse Studio does **not** require a mouse to be on this list to work. Any Windows mouse that reports standard **Back and Forward (`XButton1` / `XButton2`)** works automatically via Windows OS-level hooks. This list is a reference guide to common mouse families and their feature tiers.
+> **Note:** MouseFlow Studio does **not** require a mouse to be on this list to work. Any Windows mouse that reports standard **Back and Forward (`XButton1` / `XButton2`)** works automatically via Windows OS-level hooks. This list is a reference guide to common mouse families and their feature tiers.
 
 ---
 
@@ -56,7 +56,7 @@ Only **Middle double-click (`Win+Tab`)** and optional **Right-Click + Vertical S
 
 ## How to Test Any Mouse in 10 Seconds
 
-1. Start **Universal Mouse Studio**.
+1. Start **MouseFlow Studio**.
 2. Press your mouse's side buttons or roll the horizontal wheel.
 3. Open `http://127.0.0.1:57124/api/debug`.
 4. If `mouse_events` increases and `last_events` shows `M:0x20b` (`WM_XBUTTONDOWN`) or `M:0x20e` (`WM_MOUSEHWHEEL`), your mouse is supported.

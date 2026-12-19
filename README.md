@@ -1,4 +1,4 @@
-# Universal Mouse Studio
+# MouseFlow Studio
 
 A lightweight, zero-lag Windows **Precision Trackpad & Gesture Engine**, **Smart Per-App Profile Switcher**, and **Interactive 3D Hardware Studio** that works globally with **any 5-button, horizontal-wheel/thumb-roller, or ergonomic mouse**—no proprietary bloatware or cloud accounts required.
 
@@ -46,14 +46,14 @@ Includes an optional native Win32 HID adapter bridge (with out-of-the-box suppor
 ## Quick Start
 
 ### Option 1: Download Standalone `.exe` (Recommended)
-1. Download `UniversalMouseStudio.exe` from the [Releases](../../releases) page.
-2. Double-click `UniversalMouseStudio.exe` (no Python or Node.js required).
+1. Download `MouseFlowStudio.exe` from the [Releases](../../releases) page.
+2. Double-click `MouseFlowStudio.exe` (no Python or Node.js required).
 3. It runs in your Windows System Tray and opens the 3D Studio at `http://127.0.0.1:57124`.
 
 ### Option 2: Run from Source (Python 3.10+)
 ```bash
-git clone https://github.com/Ay24/universal-mouse-studio.git
-cd universal-mouse-studio
+git clone https://github.com/Ay24/mouseflow-studio.git
+cd mouseflow-studio
 pip install -r requirements.txt
 python app/universal_mouse_studio.py
 ```
@@ -61,7 +61,7 @@ python app/universal_mouse_studio.py
 ### Build Standalone `.exe`
 ```powershell
 .\build_exe.ps1
-# Output: dist\UniversalMouseStudio.exe
+# Output: dist\MouseFlowStudio.exe
 ```
 
 ---

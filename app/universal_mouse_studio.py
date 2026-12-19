@@ -34,10 +34,10 @@ from PIL import Image, ImageDraw
 # ---------------------------------------------------------------------------
 # Configuration & Constants
 # ---------------------------------------------------------------------------
-APP_NAME = "UniversalMouseStudio"
-DISPLAY_NAME = "Universal Mouse Studio"
+APP_NAME = "MouseFlowStudio"
+DISPLAY_NAME = "MouseFlow Studio"
 PORT = 57124
-MUTEX_NAME = "Local\\UniversalMouseStudio_SingleInstance_v1"
+MUTEX_NAME = "Local\\MouseFlowStudio_SingleInstance_v1"
 
 WH_MOUSE_LL = 14
 WH_KEYBOARD_LL = 13
