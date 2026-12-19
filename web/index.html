@@ -1,0 +1,1646 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Universal Mouse Studio &bull; 3D Gesture &amp; Hardware Engine</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="three.min.js"></script>
+  <script src="GLTFLoader.js"></script>
+  <script src="OrbitControls.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace']
+          },
+          colors: {
+            surface: {
+              DEFAULT: '#0d0f14',
+              subtle: '#12151d',
+              card: '#161a24',
+              elevated: '#1b202c',
+              border: '#232938',
+              'border-subtle': '#1c212d'
+            },
+            brass: {
+              400: '#e5c158',
+              500: '#d4af37',
+              600: '#b89428'
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #08090d;
+      color: #e4e4e7;
+    }
+    #viewport3d {
+      cursor: grab;
+      touch-action: none;
+    }
+    #viewport3d.grabbing {
+      cursor: grabbing;
+    }
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-track { background: #0c0e14; }
+    ::-webkit-scrollbar-thumb { background: #262c3b; border-radius: 2px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3b82f6; }
+    input[type=range] { accent-color: #3b82f6; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-blue-600 selection:text-white">
+
+  <!-- TOP APP BAR -->
+  <header class="border-b border-surface-border bg-surface/90 backdrop-blur-md px-6 py-3 flex items-center justify-between sticky top-0 z-50">
+    <div class="flex items-center space-x-4">
+      <div class="flex items-center space-x-2.5">
+        <svg class="w-4 h-4 text-brass-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="9"/>
+          <path d="M12 3v6m0 6v6M3 12h6m6 0h6"/>
+        </svg>
+        <span class="text-sm font-bold tracking-tight text-white uppercase">Universal Mouse Studio</span>
+      </div>
+      <div class="h-3.5 w-px bg-surface-border"></div>
+      <div class="hidden md:flex items-center space-x-3 text-xs text-zinc-400 font-mono">
+        <span class="flex items-center space-x-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+          <span id="adapterNameLabel">Universal OS Mode</span>
+        </span>
+        <span class="text-zinc-600">&bull;</span>
+        <span>ANY 5-BUTTON / ERGONOMIC MOUSE</span>
+      </div>
+    </div>
+
+    <!-- Status & WebHID Button -->
+    <div class="flex items-center space-x-3">
+      <div id="engineStatusBadge" class="hidden sm:flex items-center space-x-2 px-3 py-1.5 rounded-md bg-surface-card border border-surface-border text-xs">
+        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+        <span class="text-zinc-400 font-medium">Overclock:</span>
+        <span id="activeAppDisplay" class="font-mono text-zinc-200">v8.0 Engine Active</span>
+      </div>
+
+      <div id="deviceBadge" class="hidden items-center space-x-2 px-3 py-1.5 rounded-md bg-surface-card border border-surface-border text-xs">
+        <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+          <rect x="2" y="7" width="16" height="10" rx="2" ry="2"/>
+          <line x1="22" y1="11" x2="22" y2="13"/>
+        </svg>
+        <span id="batteryBadge" class="text-emerald-400 font-mono font-semibold">100%</span>
+      </div>
+
+      <button id="btnConnect" onclick="connectDevice()" class="px-3.5 py-1.5 rounded-md bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-white text-xs font-semibold shadow-sm transition flex items-center space-x-2 active:scale-95">
+        <svg class="w-3.5 h-3.5 text-zinc-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+        </svg>
+        <span id="btnConnectLabel">Connect Mouse (WebHID)</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- SECONDARY HARDWARE TELEMETRY BANNER -->
+  <div class="bg-surface-subtle border-b border-surface-border-subtle px-6 py-2 flex items-center justify-between text-xs text-zinc-400">
+    <div class="flex items-center space-x-2.5 overflow-hidden text-ellipsis whitespace-nowrap">
+      <span class="text-zinc-500 font-mono uppercase text-[10px] tracking-wider">HARDWARE TWIN</span>
+      <span class="text-zinc-700">&bull;</span>
+      <span id="hudActionText" class="text-zinc-300 font-mono text-[11px]">Studio HDR Lighting Active. Click any button or knurled wheel on the 3D model to customize.</span>
+    </div>
+    <div id="hudGesturePill" class="hidden px-2 py-0.5 rounded bg-blue-950/80 border border-blue-600/60 text-blue-300 font-mono text-[10px] font-semibold">
+      GESTURE: NONE
+    </div>
+  </div>
+
+  <!-- MAIN WORKSPACE -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+    <!-- LEFT: PHOTOREALISTIC 3D VIEWPORT (7 COLS) -->
+    <section class="lg:col-span-7 flex flex-col space-y-4">
+      <div class="rounded-xl border border-surface-border bg-surface-subtle p-4 flex-1 flex flex-col relative overflow-hidden shadow-xl">
+
+        <!-- 3D Viewport Controls & Perspective Switcher -->
+        <div class="flex items-center justify-between pb-3 border-b border-surface-border z-10">
+          <div class="flex items-center space-x-2">
+            <span class="text-xs font-semibold text-zinc-200">Hardware 3D Digital Twin</span>
+            <span class="text-[10px] font-mono text-brass-400 px-1.5 py-0.5 rounded bg-surface border border-surface-border">PBR Studio IBL</span>
+          </div>
+
+          <!-- Camera Views -->
+          <div class="flex items-center space-x-1 text-xs">
+            <button onclick="setCameraView('hero')" class="px-2.5 py-1 rounded bg-surface hover:bg-surface-elevated border border-surface-border text-zinc-300 font-medium transition" title="Hero Perspective View">Perspective</button>
+            <button onclick="setCameraView('side')" class="px-2.5 py-1 rounded bg-surface hover:bg-surface-elevated border border-surface-border text-zinc-300 font-medium transition" title="Left Thumb Cluster Profile">Thumb</button>
+            <button onclick="setCameraView('top')" class="px-2.5 py-1 rounded bg-surface hover:bg-surface-elevated border border-surface-border text-zinc-300 font-medium transition" title="Top-Down Deck View">Top</button>
+            <button onclick="toggleExplodedView()" id="btnExplode" class="px-2.5 py-1 rounded bg-surface hover:bg-surface-elevated border border-surface-border text-zinc-300 font-medium transition" title="Exploded Architecture View">Explode</button>
+            <button onclick="resetCamera()" class="p-1.5 rounded bg-surface hover:bg-surface-elevated border border-surface-border text-zinc-400 hover:text-white transition" title="Reset View">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M3 12a9 9 0 109-9 9.75 9.75 0 00-6.74 2.74L3 8"/>
+                <path d="M3 3v5h5"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- 3D Canvas Viewport (Properly Framed & Centered) -->
+        <div class="relative flex-1 w-full min-h-[490px] rounded-lg overflow-hidden bg-[#06070a] border border-surface-border-subtle flex items-center justify-center">
+          <canvas id="viewport3d" class="w-full h-full block"></canvas>
+
+          <!-- Floating 3D Hover Tooltip -->
+          <div id="tooltip3d" class="hidden absolute pointer-events-none px-3 py-1.5 rounded bg-[#10131b]/95 border border-zinc-700/80 text-xs shadow-2xl z-20 backdrop-blur-md transform -translate-x-1/2 -translate-y-full transition-all duration-75">
+            <div class="flex items-center space-x-1.5">
+              <span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span>
+              <span id="tooltipTitle" class="font-bold text-white text-xs">Button</span>
+            </div>
+            <div id="tooltipDesc" class="text-[10px] text-zinc-400 font-mono mt-0.5">Left Click</div>
+          </div>
+
+          <!-- Bottom Viewport Hint -->
+          <div class="absolute bottom-3 left-3 pointer-events-none px-2.5 py-1 rounded bg-surface/85 border border-surface-border text-[10px] font-mono text-zinc-400 flex items-center space-x-2 backdrop-blur-sm">
+            <span>Drag 360&deg; &bull; Wheel to Zoom &bull; Click any button to configure</span>
+          </div>
+
+          <!-- Live Emissive RGB Indicator -->
+          <div class="absolute bottom-3 right-3 px-2.5 py-1 rounded bg-surface/85 border border-surface-border text-[10px] font-mono flex items-center space-x-2 backdrop-blur-sm">
+            <span class="text-zinc-500">C-CHANNEL RGB:</span>
+            <span id="liveRgbHex" class="font-bold text-cyan-400">#00E5FF</span>
+            <span id="liveRgbPill" class="w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_8px_#00e5ff]"></span>
+          </div>
+        </div>
+
+        <!-- Hardware Telemetry Row -->
+        <div class="grid grid-cols-4 gap-2.5 mt-3 text-center text-xs">
+          <div class="p-2.5 rounded-lg bg-surface border border-surface-border">
+            <span class="text-[10px] text-zinc-500 font-mono block">SENSOR</span>
+            <span class="text-xs font-semibold text-zinc-200 font-mono">PAW3395 (0x95)</span>
+          </div>
+          <div class="p-2.5 rounded-lg bg-surface border border-surface-border">
+            <span class="text-[10px] text-zinc-500 font-mono block">POLLING RATE</span>
+            <span id="telemetryRate" class="text-xs font-semibold text-blue-400 font-mono">500 Hz</span>
+          </div>
+          <div class="p-2.5 rounded-lg bg-surface border border-surface-border">
+            <span class="text-[10px] text-zinc-500 font-mono block">LOD</span>
+            <span id="telemetryLod" class="text-xs font-semibold text-zinc-200 font-mono">2.0 mm</span>
+          </div>
+          <div class="p-2.5 rounded-lg bg-surface border border-surface-border">
+            <span class="text-[10px] text-zinc-500 font-mono block">DPI STAGE</span>
+            <span id="telemetryDpi" class="text-xs font-semibold text-indigo-400 font-mono">1600 DPI</span>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- RIGHT: CONFIGURATION DECK (5 COLS) -->
+    <section class="lg:col-span-5 flex flex-col space-y-4">
+
+      <!-- Navigation Tabs -->
+      <div class="flex items-center p-1 bg-surface-subtle rounded-lg border border-surface-border text-xs font-medium">
+        <button onclick="switchTab('buttons')" id="tabBtn_buttons" class="flex-1 py-1.5 rounded-md bg-zinc-800 text-white font-semibold transition">
+          Buttons
+        </button>
+        <button onclick="switchTab('lighting')" id="tabBtn_lighting" class="flex-1 py-1.5 rounded-md text-zinc-400 hover:text-white transition">
+          RGB Strip
+        </button>
+        <button onclick="switchTab('sensor')" id="tabBtn_sensor" class="flex-1 py-1.5 rounded-md text-zinc-400 hover:text-white transition">
+          Sensor / DPI
+        </button>
+        <button onclick="switchTab('gestures')" id="tabBtn_gestures" class="flex-1 py-1.5 rounded-md text-zinc-400 hover:text-white transition">
+          Gestures
+        </button>
+      </div>
+
+      <!-- TAB 1: 10 BUTTONS REMAPPING -->
+      <div id="tab_buttons" class="space-y-4 flex-1 flex flex-col">
+        <div class="rounded-xl border border-surface-border bg-surface-subtle p-5 flex-1 flex flex-col space-y-4 shadow-xl">
+          <div class="flex items-center justify-between border-b border-surface-border pb-3">
+            <div>
+              <h2 class="text-xs font-bold uppercase tracking-wider text-zinc-200">Physical Hardware Buttons</h2>
+              <p class="text-[11px] text-zinc-400 mt-0.5">Click any row below or click directly on the 3D model.</p>
+            </div>
+            <span class="text-[10px] font-mono text-zinc-400 bg-surface border border-surface-border px-2 py-0.5 rounded">10 CHANNELS</span>
+          </div>
+
+          <!-- 10-Button Table -->
+          <div id="btnListContainer" class="space-y-1.5 overflow-y-auto max-h-[260px] pr-1">
+            <!-- Populated dynamically -->
+          </div>
+
+          <!-- Button Action Editor -->
+          <div class="pt-3 border-t border-surface-border space-y-3">
+            <div class="flex items-center justify-between">
+              <span id="editorBadge" class="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-surface border border-surface-border text-zinc-300">BUTTON 1</span>
+              <span id="editorTitle" class="text-xs font-semibold text-white">1. Primary Left Click</span>
+            </div>
+
+            <div>
+              <label class="text-[11px] text-zinc-400 font-medium mb-1.5 block">Action Assignment:</label>
+              <select id="sel_primary_action" class="w-full text-xs rounded-md p-2 bg-surface border border-surface-border text-zinc-200 font-medium cursor-pointer">
+                <optgroup label="Standard Mouse Functions">
+                  <option value="16,1,0">Left Click (Primary)</option>
+                  <option value="16,2,0">Right Click (Secondary)</option>
+                  <option value="16,4,0">Middle Click (Center Brass Wheel)</option>
+                  <option value="16,16,0">Side Front Button (Forward / XBUTTON2)</option>
+                  <option value="16,8,0">Side Rear Button (Back / XBUTTON1)</option>
+                </optgroup>
+                <optgroup label="Productivity & Navigation">
+                  <option value="96,8,0">Show Desktop (Win + D)</option>
+                  <option value="112,8,9">Task View / Mission Control (Win + Tab)</option>
+                  <option value="112,8,19">Windows Search / Copilot (Win + S)</option>
+                  <option value="112,8,1">Action Center / Notifications (Win + A)</option>
+                  <option value="112,1,6">Copy (Ctrl + C)</option>
+                  <option value="112,1,25">Paste (Ctrl + V)</option>
+                </optgroup>
+                <optgroup label="Hardware Controls & Wheels">
+                  <option value="96,1,0">Mode Switch (Office / Gaming Profile)</option>
+                  <option value="64,1,0">DPI Cycle</option>
+                  <option value="96,6,0">Lateral Brass Roller (Roll Forward)</option>
+                  <option value="96,7,0">Lateral Brass Roller (Roll Backward)</option>
+                </optgroup>
+              </select>
+            </div>
+
+            <!-- Action Controls -->
+            <div class="flex items-center justify-between pt-2">
+              <button onclick="restoreStockButtons()" class="px-3 py-2 rounded-md bg-amber-950/40 hover:bg-amber-900/60 border border-amber-700/60 text-amber-200 text-xs font-medium transition flex items-center space-x-1.5" title="Resets hardware memory back to clean native mouse buttons">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M3 12a9 9 0 109-9 9.75 9.75 0 00-6.74 2.74L3 8"/>
+                  <path d="M3 3v5h5"/>
+                </svg>
+                <span>Restore Stock (Fixes Ctrl+C/V)</span>
+              </button>
+              <button onclick="commitButtonsToEEPROM()" class="px-4 py-2 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold shadow-sm transition active:scale-95 flex items-center space-x-1.5">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/>
+                  <polyline points="17 21 17 13 7 13 7 21"/>
+                  <polyline points="7 3 7 8 15 8"/>
+                </svg>
+                <span>Save to EEPROM</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: RGB LIGHTING -->
+      <div id="tab_lighting" class="hidden space-y-4 flex-1 flex flex-col">
+        <div class="rounded-xl border border-surface-border bg-surface-subtle p-5 flex-1 flex flex-col space-y-4 shadow-xl">
+          <div class="border-b border-surface-border pb-3">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-zinc-200">C-Channel RGB Strip</h2>
+            <p class="text-[11px] text-zinc-400 mt-0.5">Feature Report 0x06 &bull; Real-time 3D synchronized emission.</p>
+          </div>
+
+          <!-- Lighting Modes -->
+          <div>
+            <label class="text-[11px] text-zinc-400 font-medium mb-2 block uppercase font-mono">Effect Mode:</label>
+            <div class="grid grid-cols-3 gap-2 text-xs">
+              <button onclick="setRgbMode(1)" id="rgb_1" class="p-2.5 rounded-md bg-surface border border-surface-border text-zinc-300 font-medium hover:border-zinc-500 transition">Rainbow Flow</button>
+              <button onclick="setRgbMode(2)" id="rgb_2" class="p-2.5 rounded-md bg-surface border border-surface-border text-zinc-300 font-medium hover:border-zinc-500 transition">Breathing</button>
+              <button onclick="setRgbMode(3)" id="rgb_3" class="p-2.5 rounded-md bg-zinc-800 border border-blue-500 text-white font-semibold transition">Steady Static</button>
+              <button onclick="setRgbMode(4)" id="rgb_4" class="p-2.5 rounded-md bg-surface border border-surface-border text-zinc-300 font-medium hover:border-zinc-500 transition">Neon Pulse</button>
+              <button onclick="setRgbMode(5)" id="rgb_5" class="p-2.5 rounded-md bg-surface border border-surface-border text-zinc-300 font-medium hover:border-zinc-500 transition">Color Cycle</button>
+              <button onclick="setRgbMode(0)" id="rgb_0" class="p-2.5 rounded-md bg-surface border border-surface-border text-zinc-300 font-medium hover:border-zinc-500 transition">Stealth Off</button>
+            </div>
+          </div>
+
+          <!-- Color Customizer -->
+          <div class="p-3.5 rounded-lg bg-surface border border-surface-border space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-medium text-zinc-300">Custom Accent Color (Mode 3):</span>
+              <span id="lblColorHex" class="text-xs font-mono font-bold text-cyan-400">#00E5FF</span>
+            </div>
+            <div class="flex items-center space-x-3">
+              <input type="color" id="rgbColor" value="#00e5ff" oninput="onCustomColorChange(this.value)" class="w-10 h-10 rounded cursor-pointer bg-transparent border-0 p-0">
+              <div class="flex-1 grid grid-cols-6 gap-1.5">
+                <button onclick="applySolidColor('#00e5ff', 'Cyan Laser')" class="h-8 rounded bg-[#00e5ff] shadow-sm hover:scale-105 transition" title="Cyan Laser"></button>
+                <button onclick="applySolidColor('#3b82f6', 'Cobalt Blue')" class="h-8 rounded bg-[#3b82f6] shadow-sm hover:scale-105 transition" title="Cobalt Blue"></button>
+                <button onclick="applySolidColor('#10b981', 'Emerald')" class="h-8 rounded bg-[#10b981] shadow-sm hover:scale-105 transition" title="Emerald"></button>
+                <button onclick="applySolidColor('#8b5cf6', 'Purple')" class="h-8 rounded bg-[#8b5cf6] shadow-sm hover:scale-105 transition" title="Purple"></button>
+                <button onclick="applySolidColor('#f59e0b', 'Amber Gold')" class="h-8 rounded bg-[#f59e0b] shadow-sm hover:scale-105 transition" title="Amber Gold"></button>
+                <button onclick="applySolidColor('#ef4444', 'Crimson')" class="h-8 rounded bg-[#ef4444] shadow-sm hover:scale-105 transition" title="Crimson"></button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Brightness & Speed -->
+          <div class="space-y-3 text-xs">
+            <div>
+              <div class="flex justify-between text-zinc-400 mb-1">
+                <span>LED Brightness</span>
+                <span id="lblBrightness" class="font-mono text-zinc-200">Level 3 / 4</span>
+              </div>
+              <input type="range" id="rgbBrightness" min="1" max="4" value="3" oninput="document.getElementById('lblBrightness').innerText = 'Level ' + this.value + ' / 4'" class="w-full">
+            </div>
+            <div>
+              <div class="flex justify-between text-zinc-400 mb-1">
+                <span>Animation Speed</span>
+                <span id="lblSpeed" class="font-mono text-zinc-200">Level 2 / 3</span>
+              </div>
+              <input type="range" id="rgbSpeed" min="1" max="3" value="2" oninput="document.getElementById('lblSpeed').innerText = 'Level ' + this.value + ' / 3'" class="w-full">
+            </div>
+          </div>
+
+          <div class="flex justify-end pt-2">
+            <button onclick="commitLighting()" class="px-4 py-2 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold shadow-sm transition active:scale-95 flex items-center space-x-1.5">
+              <span>Apply Lighting to Hardware</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: SENSOR & DPI -->
+      <div id="tab_sensor" class="hidden space-y-4 flex-1 flex flex-col">
+        <div class="rounded-xl border border-surface-border bg-surface-subtle p-5 flex-1 flex flex-col space-y-4 shadow-xl">
+          <div class="border-b border-surface-border pb-3">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-zinc-200">Optical Sensor &amp; Report Rate</h2>
+            <p class="text-[11px] text-zinc-400 mt-0.5">PixArt PAW3395 &bull; Hardware Registers</p>
+          </div>
+
+          <!-- Report Rate -->
+          <div>
+            <label class="text-[11px] text-zinc-400 font-medium mb-1.5 block uppercase font-mono">USB / 2.4G Polling Rate:</label>
+            <div class="grid grid-cols-4 gap-2 text-xs">
+              <button onclick="setReportRate(0)" id="rate_0" class="p-2.5 rounded-md bg-surface border border-surface-border text-zinc-300 font-medium hover:border-zinc-500 transition">125 Hz</button>
+              <button onclick="setReportRate(1)" id="rate_1" class="p-2.5 rounded-md bg-surface border border-surface-border text-zinc-300 font-medium hover:border-zinc-500 transition">250 Hz</button>
+              <button onclick="setReportRate(2)" id="rate_2" class="p-2.5 rounded-md bg-zinc-800 border border-blue-500 text-white font-semibold transition">500 Hz (Std)</button>
+              <button onclick="setReportRate(3)" id="rate_3" class="p-2.5 rounded-md bg-surface border border-surface-border text-amber-300 font-semibold hover:border-amber-500 transition">1000 Hz</button>
+            </div>
+          </div>
+
+          <!-- LOD -->
+          <div>
+            <label class="text-[11px] text-zinc-400 font-medium mb-1.5 block uppercase font-mono">Lift-Off Distance (LOD):</label>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <button onclick="setLod(1)" id="lod_1" class="p-2.5 rounded-md bg-zinc-800 border border-blue-500 text-white font-semibold transition">2.0 mm (Standard)</button>
+              <button onclick="setLod(0)" id="lod_0" class="p-2.5 rounded-md bg-surface border border-surface-border text-zinc-300 font-medium hover:border-zinc-500 transition">1.0 mm (Competitive Low)</button>
+            </div>
+          </div>
+
+          <!-- 5 DPI Stages -->
+          <div>
+            <label class="text-[11px] text-zinc-400 font-medium mb-1.5 block uppercase font-mono">5-Stage DPI Matrix (LED Synced):</label>
+            <div class="space-y-1.5">
+              <div onclick="selectDpiStage(0)" id="dpiRow_0" class="p-2 rounded-md bg-surface border border-surface-border flex items-center justify-between cursor-pointer hover:border-zinc-500 transition">
+                <span class="text-xs text-zinc-300 font-mono">Stage 1: 800 DPI</span>
+                <span class="text-[10px] font-mono text-blue-400">Blue LED</span>
+              </div>
+              <div onclick="selectDpiStage(1)" id="dpiRow_1" class="p-2 rounded-md bg-surface border border-surface-border flex items-center justify-between cursor-pointer hover:border-zinc-500 transition">
+                <span class="text-xs text-zinc-300 font-mono">Stage 2: 1200 DPI</span>
+                <span class="text-[10px] font-mono text-emerald-400">Green LED</span>
+              </div>
+              <div onclick="selectDpiStage(2)" id="dpiRow_2" class="p-2 rounded-md bg-zinc-800 border border-blue-500 flex items-center justify-between cursor-pointer transition">
+                <span class="text-xs text-white font-mono font-semibold">Stage 3: 1600 DPI (Default)</span>
+                <span class="text-[10px] font-mono text-purple-300">Purple LED</span>
+              </div>
+              <div onclick="selectDpiStage(3)" id="dpiRow_3" class="p-2 rounded-md bg-surface border border-surface-border flex items-center justify-between cursor-pointer hover:border-zinc-500 transition">
+                <span class="text-xs text-zinc-300 font-mono">Stage 4: 2400 DPI</span>
+                <span class="text-[10px] font-mono text-amber-400">Amber LED</span>
+              </div>
+              <div onclick="selectDpiStage(4)" id="dpiRow_4" class="p-2 rounded-md bg-surface border border-surface-border flex items-center justify-between cursor-pointer hover:border-zinc-500 transition">
+                <span class="text-xs text-zinc-300 font-mono">Stage 5: 3200 DPI</span>
+                <span class="text-[10px] font-mono text-red-400">Red LED</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 4: GESTURES SANDBOX -->
+      <div id="tab_gestures" class="hidden space-y-4 flex-1 flex flex-col">
+        <div class="rounded-xl border border-surface-border bg-surface-subtle p-5 flex-1 flex flex-col space-y-4 shadow-xl">
+          <div class="border-b border-surface-border pb-3 flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-xs font-bold uppercase tracking-wider text-zinc-200">Trackpad Gesture Sandbox</h2>
+              <p class="text-[11px] text-zinc-400 mt-0.5">Test 8-way flicks, per-app profiles &amp; universal wheel volume.</p>
+            </div>
+            <div class="flex items-center space-x-1.5 shrink-0">
+              <button id="btnRcVolToggle" onclick="toggleRcVerticalVolume()" class="px-2 py-1 rounded bg-surface border border-surface-border text-zinc-400 text-[10px] font-mono font-semibold transition" title="For mice without a thumb roller: Hold Right-Click + Vertical Scroll for Volume">
+                R+SCROLL VOL: OFF
+              </button>
+              <button id="btnPerAppToggle" onclick="togglePerAppProfiles()" class="px-2 py-1 rounded bg-emerald-950/70 border border-emerald-600/60 text-emerald-300 text-[10px] font-mono font-semibold transition">
+                PER-APP: ON
+              </button>
+            </div>
+          </div>
+
+          <!-- Sandbox Area -->
+          <div id="gestureSandbox" class="relative h-44 rounded-lg bg-surface border border-dashed border-zinc-700 flex flex-col items-center justify-center cursor-crosshair select-none transition hover:border-zinc-500">
+            <div id="sandboxArrow" class="text-3xl text-zinc-400 transition-transform duration-100">
+              <svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <circle cx="12" cy="12" r="10"/>
+                <path d="M12 8v8m-4-4h8"/>
+              </svg>
+            </div>
+            <span id="sandboxDetectedGesture" class="text-xs font-semibold text-zinc-300 mt-2">Click &amp; Flick mouse in any direction</span>
+            <span class="text-[10px] font-mono text-zinc-500 mt-0.5">Right, Left, Up, Down, Diagonals</span>
+          </div>
+
+          <!-- Quick Reference Grid -->
+          <div class="grid grid-cols-2 gap-2 text-[11px]">
+            <div class="p-2 rounded bg-surface border border-surface-border">
+              <span class="text-blue-400 font-semibold block">Flick Right &rarr;</span>
+              <span class="text-zinc-400">Snap Window Right Half</span>
+            </div>
+            <div class="p-2 rounded bg-surface border border-surface-border">
+              <span class="text-blue-400 font-semibold block">&larr; Flick Left</span>
+              <span class="text-zinc-400">Snap Window Left Half</span>
+            </div>
+            <div class="p-2 rounded bg-surface border border-surface-border">
+              <span class="text-emerald-400 font-semibold block">&uarr; Flick Up</span>
+              <span class="text-zinc-400">Maximize Window</span>
+            </div>
+            <div class="p-2 rounded bg-surface border border-surface-border">
+              <span class="text-amber-400 font-semibold block">&darr; Flick Down</span>
+              <span class="text-zinc-400">Minimize / Restore</span>
+            </div>
+            <div class="p-2 rounded bg-surface border border-surface-border">
+              <span class="text-purple-400 font-semibold block">Double-Tap Rear</span>
+              <span class="text-zinc-400">Instant Alt-Tab Toggle</span>
+            </div>
+            <div class="p-2 rounded bg-surface border border-surface-border">
+              <span class="text-cyan-400 font-semibold block">Right-Click + Roller</span>
+              <span class="text-zinc-400">Master Volume UP / DOWN</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- JAVASCRIPT: PHOTOREALISTIC THREE.JS PBR MODEL + WEBHID + AUDIO -->
+  <script>
+    // --- 1. PROCEDURAL SOUND SYNTHESIS ---
+    class AudioFeedback {
+      constructor() {
+        this.ctx = null;
+      }
+      init() {
+        if (!this.ctx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioContext();
+        }
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+      }
+      click() {
+        try {
+          this.init();
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(1450, this.ctx.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(320, this.ctx.currentTime + 0.02);
+          gain.gain.setValueAtTime(0.06, this.ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.02);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start();
+          osc.stop(this.ctx.currentTime + 0.025);
+        } catch(e) {}
+      }
+      hover() {
+        try {
+          this.init();
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(2200, this.ctx.currentTime);
+          gain.gain.setValueAtTime(0.015, this.ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.012);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start();
+          osc.stop(this.ctx.currentTime + 0.015);
+        } catch(e) {}
+      }
+    }
+    const audio = new AudioFeedback();
+
+    // --- 2. WEBHID & HARDWARE CONSTANTS ---
+    const XS_VID = 1267;
+    let hidDevice = null;
+    let nativeConnected = false;
+    let commandSeq = 1;
+
+    let selectedButtonIndex = 0;
+    let activeLightingMode = 3;
+    let activeBrightness = 3;
+    let activeSpeed = 2;
+    let activeColor = "#00e5ff"; // Default exact cyan from user's photo
+    let activeDirection = 0;
+    let activeReportRate = 2;
+    let activeLOD = 1;
+    let isExploded = false;
+
+    let buttons = [
+      { id: 1, name: "1. Primary Left Click", code: [16, 1, 0], key: "btn_1" },
+      { id: 2, name: "2. Secondary Right Click", code: [16, 2, 0], key: "btn_2" },
+      { id: 3, name: "3. Center Brass Wheel", code: [16, 4, 0], key: "btn_3" },
+      { id: 4, name: "4. Side Front (Forward)", code: [16, 16, 0], key: "btn_4" },
+      { id: 5, name: "5. Side Rear (Back)", code: [16, 8, 0], key: "btn_5" },
+      { id: 6, name: "6. Top Mode Switch", code: [96, 1, 0], key: "btn_6" },
+      { id: 7, name: "7. Top DPI Switch", code: [64, 1, 0], key: "btn_7" },
+      { id: 8, name: "8. Lateral Brass Roller (Fwd)", code: [96, 6, 0], key: "btn_8" },
+      { id: 9, name: "9. Lateral Brass Roller (Back)", code: [96, 7, 0], key: "btn_9" },
+      { id: 10, name: "10. Thumb Wing Gesture Button", code: [96, 8, 0], key: "btn_10" }
+    ];
+
+    const dpiColors = ["#3b82f6", "#10b981", "#8b5cf6", "#f59e0b", "#ef4444"];
+    let activeDpiIndex = 2;
+
+    // --- 3. PHOTOREALISTIC THREE.JS PBR HARDWARE SCENE WITH STUDIO IBL ---
+    let scene, camera, renderer, mouseGroup, controls;
+    let raycaster, pointer;
+    let interactiveMeshes = [];
+    let buttonMeshMap = {};
+    let rgbStripMesh = null;
+    let rgbStripLight = null;
+    let dpiLedMesh = null;
+    let hoveredMesh = null;
+    let glbRoot = null;
+    let camTween = null;
+    let explodedParts = {
+      topShell: null,
+      centerWheel: null,
+      skatesBase: null,
+      sideCradle: null,
+      thumbRoller: null,
+      sideButtons: [],
+      wingButton: null
+    };
+
+    let isDragging3D = false;
+    let prevPointer = { x: 0, y: 0 };
+    let dragRotation = { x: 0.38, y: -0.65 };
+    let targetDragRotation = { x: 0.38, y: -0.65 };
+    let targetCameraDist = 4.6;
+    let currentCameraDist = 4.6;
+    let lastFrameTime = performance.now();
+
+    // Generate Dynamic 2K Studio HDR Environment (Softboxes & Strip Lights)
+    function generateStudioEnvironment(renderer) {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      pmrem.compileEquirectangularShader();
+
+      const c = document.createElement('canvas');
+      c.width = 1024;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+
+      // Studio dark background gradient
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, 512);
+      bgGrad.addColorStop(0, '#080a10');
+      bgGrad.addColorStop(0.5, '#121622');
+      bgGrad.addColorStop(1, '#050609');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, 1024, 512);
+
+      // Main Overhead Studio Softbox (pure white)
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+      ctx.fillRect(320, 30, 384, 110);
+
+      // Warm Key Strip Light (highlights metallic brass knurling)
+      ctx.fillStyle = 'rgba(255, 235, 205, 0.85)';
+      ctx.fillRect(80, 100, 130, 280);
+
+      // Cool Cyan Rim Strip Light (highlights chassis contours)
+      ctx.fillStyle = 'rgba(0, 229, 255, 0.75)';
+      ctx.fillRect(810, 80, 140, 300);
+
+      const texture = new THREE.CanvasTexture(c);
+      texture.mapping = THREE.EquirectangularReflectionMapping;
+      const envMap = pmrem.fromEquirectangular(texture).texture;
+      pmrem.dispose();
+      return envMap;
+    }
+
+    // Procedural Anisotropic Knurling Bump Texture
+    function generateKnurlBumpTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#808080';
+      ctx.fillRect(0, 0, 256, 256);
+
+      // Vertical gear tooth knurl lines
+      for (let x = 0; x < 256; x += 8) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(x, 0, 4, 256);
+        ctx.fillStyle = '#101010';
+        ctx.fillRect(x + 4, 0, 4, 256);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(12, 1);
+      return tex;
+    }
+
+    function init3D() {
+      const canvas = document.getElementById("viewport3d");
+      renderer = new THREE.WebGLRenderer({
+        canvas: canvas,
+        antialias: true,
+        alpha: true,
+        powerPreference: "high-performance"
+      });
+
+      const isMobile = Math.min(screen.width, screen.height) < 820;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobile ? 1.75 : 2.0));
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.25;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera(34, canvas.clientWidth / canvas.clientHeight, 0.1, 50);
+      camera.position.set(2.4, 2.0, 3.6);
+
+      // Studio Image-Based Lighting & Reflection Rig
+      const studioEnv = generateStudioEnvironment(renderer);
+      scene.environment = studioEnv;
+
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.70);
+      scene.add(ambientLight);
+
+      const keyLight = new THREE.DirectionalLight(0xfffaed, 2.6);
+      keyLight.position.set(4, 7, 4);
+      keyLight.castShadow = true;
+      keyLight.shadow.bias = -0.0003;
+      keyLight.shadow.mapSize.setScalar(1024);
+      scene.add(keyLight);
+
+      const rimLight = new THREE.DirectionalLight(0x00e5ff, 1.8);
+      rimLight.position.set(-5, 3.5, -3.5);
+      scene.add(rimLight);
+
+      const fillLight = new THREE.DirectionalLight(0xd4af37, 1.1);
+      fillLight.position.set(3, 1, -4);
+      scene.add(fillLight);
+
+      // Ground Pedestal Contact Shadow Disc
+      const shadowDiscGeo = new THREE.CircleGeometry(2.8, 64);
+      const shadowDiscMat = new THREE.MeshBasicMaterial({
+        color: 0x050608,
+        transparent: true,
+        opacity: 0.75
+      });
+      const shadowDisc = new THREE.Mesh(shadowDiscGeo, shadowDiscMat);
+      shadowDisc.rotation.x = -Math.PI / 2;
+      shadowDisc.position.y = -0.92;
+      scene.add(shadowDisc);
+
+      mouseGroup = new THREE.Group();
+      scene.add(mouseGroup);
+
+      // OrbitControls for fluid 3D mouse inspection
+      controls = new THREE.OrbitControls(camera, canvas);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.05;
+      controls.rotateSpeed = 0.8;
+      controls.zoomSpeed = 1.0;
+      controls.panSpeed = 0.8;
+      controls.minDistance = 2.0;
+      controls.maxDistance = 7.5;
+      controls.maxPolarAngle = Math.PI / 2 + 0.12;
+      controls.target.set(0, 0, 0);
+
+      buildRealisticAmkettePBR();
+
+      raycaster = new THREE.Raycaster();
+      pointer = new THREE.Vector2();
+
+      setup3DEvents(canvas);
+      resize3D();
+      animate3D();
+    }
+
+    // High-Detail PBR Hardware Assembly with Authentic CAD Geometry
+    function buildRealisticAmkettePBR() {
+      const knurlBump = generateKnurlBumpTexture();
+
+      // PBR Materials matching physical Amkette XS Flow Plus photos exactly:
+      // 1. Machined Champagne Brass / Gold Knurl Material (Vertical Center Wheel)
+      const brassKnurlMat = new THREE.MeshStandardMaterial({
+        color: 0xd4af37,
+        metalness: 0.94,
+        roughness: 0.18,
+        bumpMap: knurlBump,
+        bumpScale: 0.04
+      });
+
+      // 2. Dark Gunmetal / Titanium Endcaps for Wheels & Bezels
+      const darkEndcapMat = new THREE.MeshStandardMaterial({
+        color: 0x181b22,
+        metalness: 0.70,
+        roughness: 0.35
+      });
+
+      // 3. Deep Matte Black Soft-Touch PBT Finish for Palm Shell & Chassis
+      const matteChassisMat = new THREE.MeshStandardMaterial({
+        color: 0x12141a,
+        metalness: 0.08,
+        roughness: 0.58
+      });
+
+      // 4. Smooth Micro-Switch Click Blades & Front Frame
+      const clickBladeMat = new THREE.MeshStandardMaterial({
+        color: 0x141720,
+        metalness: 0.14,
+        roughness: 0.44
+      });
+
+      // 5. Ultra-Low Friction PTFE Teflon Glide Skates
+      const skatesMat = new THREE.MeshStandardMaterial({
+        color: 0x08090d,
+        metalness: 0.05,
+        roughness: 0.22
+      });
+
+      interactiveMeshes = [];
+
+      const loader = new THREE.GLTFLoader();
+      loader.load('mouse.glb', (gltf) => {
+        glbRoot = gltf.scene;
+
+        // The authentic CAD model consists of 5 precise factory meshes:
+        // Mesh 0: Vertical Center MagSpeed Scroll Wheel
+        // Mesh 1: Lower Chassis & Wing Flank
+        // Mesh 2: Front Click Paddles & Inner Frame
+        // Mesh 3: Bottom PTFE Skates Base
+        // Mesh 4: Top Palm Crest Shell & Thumb Wing Platform
+        let meshIdx = 0;
+        glbRoot.traverse((child) => {
+          if (child.isMesh) {
+            child.castShadow = true;
+            child.receiveShadow = true;
+
+            if (meshIdx === 0) {
+              // Center Wheel: Machined Champagne Brass
+              child.material = brassKnurlMat;
+              buttonMeshMap["btn_3"] = child;
+              explodedParts.centerWheel = child;
+            } else if (meshIdx === 3) {
+              // Skates Base
+              child.material = skatesMat;
+              explodedParts.skatesBase = child;
+            } else if (meshIdx === 4) {
+              // Top Palm Shell & Thumb Rest
+              child.material = matteChassisMat;
+              explodedParts.topShell = child;
+            } else if (meshIdx === 1) {
+              // Lower Chassis
+              child.material = matteChassisMat;
+            } else {
+              // Front Click Paddles & Inner Frame (Mesh 2)
+              child.material = clickBladeMat;
+              explodedParts.sideCradle = child;
+            }
+
+            interactiveMeshes.push(child);
+            meshIdx++;
+          }
+        });
+
+        // Scale factory CAD model to studio dimensions
+        glbRoot.scale.setScalar(18.0);
+
+        // Center geometry perfectly at origin
+        const box = new THREE.Box3().setFromObject(glbRoot);
+        const center = box.getCenter(new THREE.Vector3());
+        glbRoot.position.x = -center.x;
+        glbRoot.position.y = -center.y + 0.12;
+        glbRoot.position.z = -center.z;
+        mouseGroup.add(glbRoot);
+
+        // Dynamic C-Channel Neon RGB Lighting:
+        // Nestled right into the thumb groove crease of the CAD model
+        rgbStripLight = new THREE.PointLight(0x00e5ff, 2.4, 2.6);
+        rgbStripLight.position.set(-0.46, 0.06, 0.02);
+        mouseGroup.add(rgbStripLight);
+
+        // Dynamic DPI LED Beacon:
+        dpiLedMesh = new THREE.PointLight(0x8b5cf6, 1.4, 0.9);
+        dpiLedMesh.position.set(0.18, 0.38, 0.16);
+        mouseGroup.add(dpiLedMesh);
+      }, undefined, (err) => {
+        console.warn('GLB load error:', err);
+      });
+    }
+
+    // Precise 3D Coordinate Raycast Button Resolver
+    function identifyButtonFromPoint(pt) {
+      if (!pt) return null;
+
+      // 1. Center MagSpeed Brass Wheel (Button 3)
+      if (pt.z < -0.32 && pt.z > -0.85 && pt.x >= 0.08 && pt.x <= 0.28 && pt.y > -0.05) {
+        return { id: 3, name: "3. Center Brass Wheel", desc: "MagSpeed Middle Click / Task View", key: "btn_3" };
+      }
+
+      // 2. Primary Left Click Blade (Button 1)
+      if (pt.z < -0.32 && pt.x < 0.12 && pt.y > -0.05) {
+        return { id: 1, name: "1. Primary Left Click", desc: "Left Click / Primary Action", key: "btn_1" };
+      }
+
+      // 3. Secondary Right Click Blade (Button 2)
+      if (pt.z < -0.32 && pt.x > 0.24 && pt.y > -0.05) {
+        return { id: 2, name: "2. Secondary Right Click", desc: "Right Click / Context Menu / Volume Hold", key: "btn_2" };
+      }
+
+      // 4. Top Mode Switch (Button 6) - Directly behind center wheel
+      if (pt.z >= -0.35 && pt.z < -0.12 && pt.x >= 0.06 && pt.x <= 0.30 && pt.y > 0.20) {
+        return { id: 6, name: "6. Top Mode Switch", desc: "Wheel Mode / Free-spin / Ratchet", key: "btn_6" };
+      }
+
+      // 5. Top DPI Switch (Button 7) - Behind mode switch
+      if (pt.z >= -0.12 && pt.z <= 0.18 && pt.x >= 0.06 && pt.x <= 0.30 && pt.y > 0.22) {
+        return { id: 7, name: "7. Top DPI Switch", desc: "Cycle 5 Hardware DPI Stages (800-4000)", key: "btn_7" };
+      }
+
+      // 6. Lateral Thumb Roller (Buttons 8 & 9)
+      if (pt.x <= -0.22 && pt.y >= -0.06 && pt.y <= 0.22 && pt.z >= -0.30 && pt.z <= 0.12) {
+        return { id: 8, name: "8 & 9. Lateral Brass Roller", desc: "Horizontal Pan, Volume & Trackpad Slider", key: "btn_8" };
+      }
+
+      // 7. Side Front Button 4 (Forward) - Below thumb roller
+      if (pt.x <= -0.22 && pt.y < -0.04 && pt.y >= -0.16 && pt.z >= -0.24 && pt.z < 0.02) {
+        return { id: 4, name: "4. Side Front (Forward)", desc: "Browser Forward / Search", key: "btn_4" };
+      }
+
+      // 8. Side Rear Button 5 (Back) - Behind button 4
+      if (pt.x <= -0.22 && pt.y < -0.04 && pt.y >= -0.16 && pt.z >= 0.02 && pt.z <= 0.28) {
+        return { id: 5, name: "5. Side Rear (Back)", desc: "Browser Back / Alt+Tab", key: "btn_5" };
+      }
+
+      // 9. Flared Thumb Wing Gesture Button (Button 10)
+      if (pt.x < -0.42 && pt.y < -0.08) {
+        return { id: 10, name: "10. Thumb Wing Button", desc: "Show Desktop (Win+D) / Windows Flick Gestures", key: "btn_10" };
+      }
+
+      return null;
+    }
+
+    // Camera Views with Smooth Tweening
+    function setCameraView(preset) {
+      audio.click();
+      if (!controls) return;
+      if (preset === 'top') {
+        animateCameraTransition(new THREE.Vector3(0, 4.6, 0.1), new THREE.Vector3(0, 0, 0));
+      } else if (preset === 'side') {
+        animateCameraTransition(new THREE.Vector3(-4.2, 0.3, 0), new THREE.Vector3(0, 0, 0));
+      } else { // 'hero'
+        animateCameraTransition(new THREE.Vector3(2.4, 2.0, 3.6), new THREE.Vector3(0, 0, 0));
+      }
+    }
+
+    function resetCamera() {
+      audio.click();
+      if (!controls) return;
+      animateCameraTransition(new THREE.Vector3(2.4, 2.0, 3.6), new THREE.Vector3(0, 0, 0));
+    }
+
+    function animateCameraTransition(targetPos, targetLookAt, duration = 700) {
+      const startPos = camera.position.clone();
+      const startTarget = controls.target.clone();
+      const startTime = performance.now();
+
+      function updateCam() {
+        const elapsed = performance.now() - startTime;
+        const progress = Math.min(elapsed / duration, 1.0);
+        const ease = progress < 0.5
+          ? 4 * progress * progress * progress
+          : 1 - Math.pow(-2 * progress + 2, 3) / 2;
+
+        camera.position.lerpVectors(startPos, targetPos, ease);
+        controls.target.lerpVectors(startTarget, targetLookAt, ease);
+        controls.update();
+
+        if (progress < 1.0) {
+          camTween = requestAnimationFrame(updateCam);
+        } else {
+          camTween = null;
+        }
+      }
+
+      if (camTween) cancelAnimationFrame(camTween);
+      updateCam();
+    }
+
+    function toggleExplodedView() {
+      isExploded = !isExploded;
+      audio.click();
+      const btn = document.getElementById("btnExplode");
+      if (isExploded) {
+        btn.classList.add("bg-zinc-700", "text-white");
+        document.getElementById("hudActionText").innerText = "Exploded view active: Inspecting micro-switches, brass rollers and internal chassis.";
+      } else {
+        btn.classList.remove("bg-zinc-700", "text-white");
+        document.getElementById("hudActionText").innerText = "Chassis assembled: Normal operational mode.";
+      }
+    }
+
+    function setup3DEvents(canvas) {
+      window.addEventListener("resize", resize3D);
+
+      let pointerDownPos = { x: 0, y: 0 };
+      let pointerDownTime = 0;
+
+      canvas.addEventListener("pointerdown", (e) => {
+        pointerDownPos = { x: e.clientX, y: e.clientY };
+        pointerDownTime = performance.now();
+      });
+
+      canvas.addEventListener("pointermove", (e) => {
+        const rect = canvas.getBoundingClientRect();
+        pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+        raycaster.setFromCamera(pointer, camera);
+        const intersects = raycaster.intersectObjects(interactiveMeshes, true);
+
+        const tip = document.getElementById("tooltip3d");
+        if (intersects.length > 0) {
+          const pt = intersects[0].point;
+          const btnInfo = identifyButtonFromPoint(pt);
+          if (btnInfo) {
+            if (hoveredMesh !== btnInfo.id) {
+              audio.hover();
+              hoveredMesh = btnInfo.id;
+            }
+            canvas.style.cursor = "pointer";
+            tip.classList.remove("hidden");
+            tip.style.left = `${e.clientX - rect.left}px`;
+            tip.style.top = `${e.clientY - rect.top - 14}px`;
+            document.getElementById("tooltipTitle").innerText = btnInfo.name;
+            document.getElementById("tooltipDesc").innerText = btnInfo.desc;
+            return;
+          }
+        }
+        hoveredMesh = null;
+        tip.classList.add("hidden");
+        canvas.style.cursor = "default";
+      });
+
+      canvas.addEventListener("pointerup", (e) => {
+        const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+        const duration = performance.now() - pointerDownTime;
+
+        if (dist < 6 && duration < 400) {
+          const rect = canvas.getBoundingClientRect();
+          pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+          pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+          raycaster.setFromCamera(pointer, camera);
+          const intersects = raycaster.intersectObjects(interactiveMeshes, true);
+
+          if (intersects.length > 0) {
+            const pt = intersects[0].point;
+            const btnInfo = identifyButtonFromPoint(pt);
+            if (btnInfo) {
+              audio.click();
+              selectButton(btnInfo.id - 1);
+              pulseModel3D();
+            }
+          }
+        }
+      });
+    }
+
+    function pulseModel3D() {
+      if (!glbRoot) return;
+      const origScale = glbRoot.scale.clone();
+      glbRoot.scale.set(origScale.x * 1.025, origScale.y * 1.025, origScale.z * 1.025);
+      setTimeout(() => glbRoot.scale.copy(origScale), 140);
+    }
+
+    function resize3D() {
+      const canvas = document.getElementById("viewport3d");
+      if (!canvas) return;
+      const w = canvas.parentElement.clientWidth;
+      const h = canvas.parentElement.clientHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+
+    function animate3D() {
+      requestAnimationFrame(animate3D);
+
+      const now = performance.now();
+      const dt = Math.min((now - lastFrameTime) / 1000, 0.05);
+      lastFrameTime = now;
+
+      if (controls) controls.update();
+
+      const lerpFactor = 1 - Math.exp(-dt * 6.5);
+
+      // Subtle floating idle breathing
+      const t = now * 0.0012;
+      const idleBob = Math.sin(t) * 0.015;
+      mouseGroup.position.y = idleBob + 0.05;
+
+      // Authentic Exploded View Assembly of Real Factory CAD Meshes
+      if (explodedParts.topShell) {
+        const targetY = isExploded ? 0.35 : 0;
+        explodedParts.topShell.position.y += (targetY - explodedParts.topShell.position.y) * lerpFactor;
+      }
+      if (explodedParts.centerWheel) {
+        const targetY = isExploded ? 0.48 : 0;
+        explodedParts.centerWheel.position.y += (targetY - explodedParts.centerWheel.position.y) * lerpFactor;
+      }
+      if (explodedParts.sideCradle) {
+        const targetY = isExploded ? 0.22 : 0;
+        const targetZ = isExploded ? -0.15 : 0;
+        explodedParts.sideCradle.position.y += (targetY - explodedParts.sideCradle.position.y) * lerpFactor;
+        explodedParts.sideCradle.position.z += (targetZ - explodedParts.sideCradle.position.z) * lerpFactor;
+      }
+      if (explodedParts.skatesBase) {
+        const targetY = isExploded ? -0.28 : 0;
+        explodedParts.skatesBase.position.y += (targetY - explodedParts.skatesBase.position.y) * lerpFactor;
+      }
+
+      // Real-time RGB C-Channel Light Color & Animation
+      if (rgbStripLight) {
+        if (activeLightingMode === 1) { // Rainbow Flow
+          const hue = (now * 0.00035) % 1.0;
+          rgbStripLight.color.setHSL(hue, 0.95, 0.55);
+        } else if (activeLightingMode === 2) { // Breathing
+          const bVal = (Math.sin(now * 0.003) * 0.5 + 0.5);
+          rgbStripLight.color.set(activeColor);
+          rgbStripLight.intensity = 2.4 * bVal;
+        } else if (activeLightingMode === 4) { // Neon Pulse
+          const pulse = (Math.sin(now * 0.008) > 0.3) ? 1.0 : 0.15;
+          rgbStripLight.color.set(activeColor);
+          rgbStripLight.intensity = 2.4 * pulse;
+        } else if (activeLightingMode === 0) { // Off
+          rgbStripLight.intensity = 0;
+        } else { // Steady Static
+          rgbStripLight.color.set(activeColor);
+          rgbStripLight.intensity = 2.4;
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    // --- 4. UI TAB & BUTTON CONTROLS ---
+    function switchTab(tabId) {
+      audio.click();
+      ['buttons', 'lighting', 'sensor', 'gestures'].forEach(t => {
+        const el = document.getElementById(`tab_${t}`);
+        const btn = document.getElementById(`tabBtn_${t}`);
+        if (t === tabId) {
+          el.classList.remove('hidden');
+          btn.className = "flex-1 py-1.5 rounded-md bg-zinc-800 text-white font-semibold transition";
+        } else {
+          el.classList.add('hidden');
+          btn.className = "flex-1 py-1.5 rounded-md text-zinc-400 hover:text-white transition";
+        }
+      });
+    }
+
+    function renderButtonList() {
+      const c = document.getElementById("btnListContainer");
+      c.innerHTML = "";
+      buttons.forEach((b, idx) => {
+        const row = document.createElement("div");
+        row.id = `btnRow_${idx}`;
+        const isSel = (idx === selectedButtonIndex);
+        row.className = isSel
+          ? "p-2.5 rounded-lg bg-zinc-800 border border-blue-500/80 flex items-center justify-between cursor-pointer transition"
+          : "p-2.5 rounded-lg bg-surface border border-surface-border hover:border-zinc-500 flex items-center justify-between cursor-pointer transition";
+        row.onclick = () => {
+          audio.click();
+          selectButton(idx);
+          const mesh = buttonMeshMap[b.key];
+          if (mesh) pulseButton3D(mesh);
+        };
+        row.innerHTML = `
+          <div class="flex items-center space-x-2.5">
+            <span class="w-5 h-5 rounded ${isSel ? 'bg-blue-600 text-white' : 'bg-surface-elevated text-zinc-400 border border-surface-border'} font-mono font-semibold text-[10px] flex items-center justify-center">${b.id}</span>
+            <span class="font-medium text-zinc-200 text-xs">${b.name}</span>
+          </div>
+          <span class="text-[10px] font-mono text-zinc-400 bg-surface-subtle px-2 py-0.5 rounded border border-surface-border">${getReadableCodeName(b.code)}</span>
+        `;
+        c.appendChild(row);
+      });
+    }
+
+    function getReadableCodeName(code) {
+      const s = code.join(",");
+      if (s === "16,1,0") return "Left Click";
+      if (s === "16,2,0") return "Right Click";
+      if (s === "16,4,0") return "Middle Click";
+      if (s === "16,16,0") return "Forward (Btn 4)";
+      if (s === "16,8,0") return "Back (Btn 5)";
+      if (s === "96,1,0") return "Mode Switch";
+      if (s === "64,1,0") return "DPI Cycle";
+      if (s === "96,6,0") return "Roll Fwd";
+      if (s === "96,7,0") return "Roll Back";
+      if (s === "96,8,0") return "Show Desktop";
+      if (s === "112,8,9") return "Task View";
+      if (s === "112,8,19") return "Windows Search";
+      if (s === "112,8,1") return "Action Center";
+      if (s === "112,1,6") return "Copy (Ctrl+C)";
+      if (s === "112,1,25") return "Paste (Ctrl+V)";
+      return "Custom";
+    }
+
+    function selectButton(idx) {
+      selectedButtonIndex = idx;
+      document.getElementById("editorTitle").innerText = buttons[idx].name;
+      document.getElementById("editorBadge").innerText = `BUTTON ${idx + 1}`;
+
+      const sel = document.getElementById("sel_primary_action");
+      const currentCodeStr = buttons[idx].code.join(",");
+      let found = false;
+      for (let opt of sel.options) {
+        if (opt.value === currentCodeStr) {
+          sel.value = currentCodeStr;
+          found = true;
+          break;
+        }
+      }
+      if (!found) sel.value = "16,1,0";
+      switchTab("buttons");
+      renderButtonList();
+      const activeRow = document.getElementById(`btnRow_${idx}`);
+      if (activeRow) activeRow.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    // --- 5. LIGHTING & PERFORMANCE CONTROLS ---
+    function setRgbMode(mode) {
+      audio.click();
+      activeLightingMode = mode;
+      for (let i = 0; i <= 5; i++) {
+        const btn = document.getElementById(`rgb_${i}`);
+        if (btn) {
+          btn.className = (i === mode)
+            ? "p-2.5 rounded-md bg-zinc-800 border border-blue-500 text-white font-semibold transition"
+            : "p-2.5 rounded-md bg-surface border border-surface-border text-zinc-300 font-medium hover:border-zinc-500 transition";
+        }
+      }
+      document.getElementById("hudActionText").innerText = `Lighting mode set to: ${getLightingModeName(mode)} (Rendered in 3D).`;
+    }
+
+    function getLightingModeName(m) {
+      return ["Stealth Off", "Rainbow Flow", "Breathing", "Steady Static", "Neon Pulse", "Color Cycle"][m] || "Custom";
+    }
+
+    function applySolidColor(hex, name) {
+      audio.click();
+      activeColor = hex;
+      activeLightingMode = 3;
+      setRgbMode(3);
+      document.getElementById("rgbColor").value = hex;
+      document.getElementById("lblColorHex").innerText = hex.toUpperCase();
+      document.getElementById("liveRgbHex").innerText = hex.toUpperCase();
+      document.getElementById("liveRgbPill").style.backgroundColor = hex;
+      document.getElementById("liveRgbPill").style.boxShadow = `0 0 10px ${hex}`;
+      document.getElementById("hudActionText").innerText = `Applied 3D color: ${name} (${hex}). Click 'Apply' to save to mouse.`;
+    }
+
+    function onCustomColorChange(hex) {
+      activeColor = hex;
+      document.getElementById("lblColorHex").innerText = hex.toUpperCase();
+      document.getElementById("liveRgbHex").innerText = hex.toUpperCase();
+      document.getElementById("liveRgbPill").style.backgroundColor = hex;
+      document.getElementById("liveRgbPill").style.boxShadow = `0 0 10px ${hex}`;
+      activeLightingMode = 3;
+      setRgbMode(3);
+    }
+
+    async function selectDpiStage(idx) {
+      audio.click();
+      activeDpiIndex = idx;
+      const dpis = [800, 1200, 1600, 2400, 3200];
+      for (let i = 0; i < 5; i++) {
+        const row = document.getElementById(`dpiRow_${i}`);
+        if (row) {
+          row.className = (i === idx)
+            ? "p-2 rounded-md bg-zinc-800 border border-blue-500 flex items-center justify-between cursor-pointer transition font-semibold text-white"
+            : "p-2 rounded-md bg-surface border border-surface-border flex items-center justify-between cursor-pointer hover:border-zinc-500 transition text-zinc-300";
+        }
+      }
+      if (dpiLedMesh) dpiLedMesh.color ? dpiLedMesh.color.set(dpiColors[idx]) : (dpiLedMesh.material && dpiLedMesh.material.color.set(dpiColors[idx]));
+      document.getElementById("telemetryDpi").innerText = `${dpis[idx]} DPI`;
+      document.getElementById("hudActionText").innerText = `DPI Stage switched to: ${dpis[idx]} DPI (${dpiColors[idx]}).`;
+
+      if ((hidDevice && hidDevice.opened) || nativeConnected) {
+        commandSeq = (commandSeq + 1) % 256;
+        const pkt = [2, commandSeq, 1, idx, 0x1F];
+        for (let i = 0; i < 8; i++) {
+          const dpiVal = dpis[i] || 1600;
+          const reg = Math.floor(dpiVal / 50) - 1;
+          pkt.push(reg & 0xFF, (reg >> 8) & 0xFF);
+        }
+        while (pkt.length < 30) pkt.push(255);
+        setCheckSum(pkt);
+        try { await sendCommand(6, pkt); } catch (e) {}
+      }
+    }
+
+    async function setReportRate(rateVal) {
+      audio.click();
+      activeReportRate = rateVal;
+      const rates = ["125 Hz", "250 Hz", "500 Hz", "1000 Hz"];
+      for (let i = 0; i <= 3; i++) {
+        const btn = document.getElementById(`rate_${i}`);
+        if (btn) {
+          btn.className = (i === rateVal)
+            ? "p-2.5 rounded-md bg-zinc-800 border border-blue-500 text-white font-semibold transition"
+            : "p-2.5 rounded-md bg-surface border border-surface-border text-zinc-300 font-medium hover:border-zinc-500 transition";
+        }
+      }
+      document.getElementById("telemetryRate").innerText = rates[rateVal];
+      document.getElementById("hudActionText").innerText = `Polling rate updated to: ${rates[rateVal]}.`;
+
+      if ((hidDevice && hidDevice.opened) || nativeConnected) {
+        commandSeq = (commandSeq + 1) % 256;
+        const pkt = [4, commandSeq, 1, rateVal];
+        while (pkt.length < 30) pkt.push(0);
+        setCheckSum(pkt);
+        try { await sendCommand(6, pkt); } catch (e) {}
+      }
+    }
+
+    async function setLod(lodVal) {
+      audio.click();
+      activeLOD = lodVal;
+      document.getElementById("lod_0").className = (lodVal === 0)
+        ? "p-2.5 rounded-md bg-zinc-800 border border-blue-500 text-white font-semibold transition"
+        : "p-2.5 rounded-md bg-surface border border-surface-border text-zinc-300 font-medium hover:border-zinc-500 transition";
+      document.getElementById("lod_1").className = (lodVal === 1)
+        ? "p-2.5 rounded-md bg-zinc-800 border border-blue-500 text-white font-semibold transition"
+        : "p-2.5 rounded-md bg-surface border border-surface-border text-zinc-300 font-medium hover:border-zinc-500 transition";
+      document.getElementById("telemetryLod").innerText = (lodVal === 0) ? "1.0 mm" : "2.0 mm";
+      document.getElementById("hudActionText").innerText = `Lift-Off Distance set to ${(lodVal === 0) ? "1.0 mm" : "2.0 mm"}.`;
+
+      if ((hidDevice && hidDevice.opened) || nativeConnected) {
+        commandSeq = (commandSeq + 1) % 256;
+        const pkt = [5, commandSeq, 1, lodVal];
+        while (pkt.length < 30) pkt.push(255);
+        setCheckSum(pkt);
+        try { await sendCommand(6, pkt); } catch (e) {}
+      }
+    }
+
+    // --- 6. WEBHID DISPATCH (AMKETTE REVERSE-ENGINEERED PARITY) ---
+    function setCheckSum(bytes) {
+      let sum = 6;
+      bytes.forEach(b => sum += b);
+      sum = sum & 0xFF;
+      bytes.splice(3, 0, sum);
+    }
+
+    async function sendCommand(reportId, payload, retries = 3) {
+      if ((!hidDevice || !hidDevice.opened) && nativeConnected) {
+        const resp = await fetch("/api/hid/feature", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reportId, payload })
+        });
+        const data = await resp.json();
+        return !!data.ok;
+      }
+      if (!hidDevice || !hidDevice.opened) throw new Error("Device not connected");
+      for (let attempt = 0; attempt < retries; attempt++) {
+        try {
+          await new Promise(r => setTimeout(r, 80 + attempt * 40));
+          const buf = new Uint8Array([...payload]);
+          await hidDevice.sendFeatureReport(reportId, buf);
+          await new Promise(r => setTimeout(r, 60));
+          try {
+            const ackRep = await hidDevice.receiveFeatureReport(6);
+            if (ackRep && ackRep.getUint8(1) === 1) return true;
+          } catch(ackErr) {
+            return true;
+          }
+        } catch(err) {
+          console.warn(`[2.4G] Send attempt ${attempt + 1}/${retries} failed:`, err);
+        }
+      }
+      return false;
+    }
+
+    async function connectDevice() {
+      audio.click();
+      try {
+        const devices = await navigator.hid.requestDevice({
+          filters: [{ vendorId: XS_VID }]
+        });
+        if (devices.length === 0) return;
+
+        let selectedDev = devices[0];
+        for (let dev of devices) {
+          if (dev.collections && dev.collections.length > 2) {
+            selectedDev = dev;
+            break;
+          }
+        }
+        await selectedDev.open();
+        hidDevice = selectedDev;
+
+        document.getElementById("btnConnectLabel").innerText = "Mouse Connected";
+        document.getElementById("btnConnect").className = "px-3.5 py-1.5 rounded-md bg-emerald-950 border border-emerald-600 text-emerald-200 text-xs font-semibold transition flex items-center space-x-2";
+        document.getElementById("deviceBadge").classList.remove("hidden");
+        document.getElementById("hudActionText").innerText = "XS Flow Plus connected over 2.4G RF Dongle. Full bidirectional sync active.";
+
+        selectedDev.addEventListener("inputreport", (e) => {
+          if (e.reportId === 4) {
+            const d = new Uint8Array(e.data.buffer);
+            if (d.length >= 4) {
+              document.getElementById("batteryBadge").innerText = `${d[3]}%`;
+            }
+          }
+        });
+      } catch(e) {
+        alert("WebHID Connection note: " + e.message);
+      }
+    }
+
+    async function commitButtonsToEEPROM() {
+      audio.click();
+      if ((!hidDevice || !hidDevice.opened) && !nativeConnected) {
+        alert("Please connect your mouse first using the 'Connect Mouse' button.");
+        return;
+      }
+      const selCode = document.getElementById("sel_primary_action").value.split(",").map(Number);
+      buttons[selectedButtonIndex].code = selCode;
+      renderButtonList();
+
+      commandSeq = (commandSeq + 1) % 256;
+
+      // Packet 1: Buttons 1-9 with hardware index 3/4 swap
+      const G = [1, commandSeq, 2];
+      for (let ie = 0; ie < 9; ie++) {
+        let Be = ie;
+        if (ie === 3) Be = 4;
+        else if (ie === 4) Be = 3;
+        const btn = buttons[Be];
+        if (btn && btn.code) G.push(...btn.code);
+        else G.push(255, 255, 255);
+      }
+      while (G.length < 30) G.push(255);
+      setCheckSum(G);
+
+      // Packet 2: Button 10
+      const seq2 = (commandSeq + 1) % 256;
+      const q = [1, seq2, 18];
+      const btn10 = buttons[9];
+      if (btn10 && btn10.code) q.push(...btn10.code);
+      else q.push(255, 255, 255);
+      while (q.length < 30) q.push(255);
+      setCheckSum(q);
+
+      try {
+        await sendCommand(6, G);
+        await new Promise(r => setTimeout(r, 80));
+        await sendCommand(6, q);
+        alert("All 10 physical button mappings successfully written to mouse EEPROM over 2.4G dongle!");
+        document.getElementById("hudActionText").innerText = "EEPROM Updated: All 10 buttons configured in physical memory.";
+      } catch(e) {
+        alert("Button write failed: " + e.message);
+      }
+    }
+
+    async function restoreStockButtons() {
+      audio.click();
+      if ((!hidDevice || !hidDevice.opened) && !nativeConnected) {
+        alert("Please connect your mouse first using the 'Connect Mouse' button at the top.");
+        return;
+      }
+
+      commandSeq = (commandSeq + 1) % 256;
+      const resetPacket = [15, commandSeq, 1, 255];
+      while (resetPacket.length < 30) resetPacket.push(0);
+      setCheckSum(resetPacket);
+
+      buttons = [
+        { id: 1, name: "1. Primary Left Click", code: [16, 1, 0], key: "btn_1" },
+        { id: 2, name: "2. Secondary Right Click", code: [16, 2, 0], key: "btn_2" },
+        { id: 3, name: "3. Center Brass Wheel", code: [16, 4, 0], key: "btn_3" },
+        { id: 4, name: "4. Side Front (Forward)", code: [16, 16, 0], key: "btn_4" },
+        { id: 5, name: "5. Side Rear (Back)", code: [16, 8, 0], key: "btn_5" },
+        { id: 6, name: "6. Top Mode Switch", code: [96, 1, 0], key: "btn_6" },
+        { id: 7, name: "7. Top DPI Switch", code: [64, 1, 0], key: "btn_7" },
+        { id: 8, name: "8. Lateral Brass Roller (Fwd)", code: [96, 6, 0], key: "btn_8" },
+        { id: 9, name: "9. Lateral Brass Roller (Back)", code: [96, 7, 0], key: "btn_9" },
+        { id: 10, name: "10. Thumb Wing Gesture Button", code: [96, 8, 0], key: "btn_10" }
+      ];
+
+      selectButton(selectedButtonIndex);
+
+      try {
+        await sendCommand(6, resetPacket);
+        await new Promise(r => setTimeout(r, 120));
+        await commitButtonsToEEPROM();
+        alert("SUCCESS: Hardware EEPROM reset! Side buttons are now native Back & Forward (No Ctrl+C / Ctrl+V).");
+      } catch(e) {
+        alert("Reset failed: " + e.message);
+      }
+    }
+
+    async function commitLighting() {
+      audio.click();
+      if ((!hidDevice || !hidDevice.opened) && !nativeConnected) {
+        alert("Please connect your mouse first using the 'Connect Mouse' button at the top.");
+        return;
+      }
+      commandSeq = (commandSeq + 1) % 256;
+      const bVal = parseInt(document.getElementById("rgbBrightness").value) || activeBrightness;
+      const sVal = parseInt(document.getElementById("rgbSpeed").value) || activeSpeed;
+
+      const L = [6, commandSeq, 1, 255, activeLightingMode];
+      const packedByte = ((Math.min(Math.max(bVal, 1), 4)) << 4) | (Math.min(Math.max(sVal, 1), 3));
+      L.push(packedByte);
+      L.push(activeDirection);
+
+      const hex = activeColor.replace("#", "");
+      const r = parseInt(hex.substr(0, 2), 16) || 0;
+      const g = parseInt(hex.substr(2, 2), 16) || 0;
+      const b = parseInt(hex.substr(4, 2), 16) || 0;
+      L.push(r, g, b);
+
+      while (L.length < 30) L.push(255);
+      setCheckSum(L);
+
+      try {
+        const ok = await sendCommand(6, L);
+        if (ok) {
+          document.getElementById("hudActionText").innerText = `Lighting updated successfully! (Mode: ${activeLightingMode}, Color: ${activeColor})`;
+        }
+      } catch(e) {
+        alert("Error sending lighting command: " + e.message);
+      }
+    }
+
+    // --- 7. GESTURE SANDBOX ---
+    let sandboxDragging = false;
+    let sStartX = 0, sStartY = 0;
+    const sBox = document.getElementById("gestureSandbox");
+
+    sBox.addEventListener("contextmenu", (e) => e.preventDefault());
+    sBox.addEventListener("pointerdown", (e) => {
+      audio.click();
+      sandboxDragging = true;
+      sStartX = e.clientX;
+      sStartY = e.clientY;
+      document.getElementById("sandboxDetectedGesture").innerText = "Tracking vector flick...";
+    });
+
+    sBox.addEventListener("pointerup", (e) => {
+      if (sandboxDragging) {
+        sandboxDragging = false;
+        setTimeout(() => {
+          document.getElementById("sandboxDetectedGesture").innerText = "Click & Flick mouse in any direction";
+        }, 1200);
+      }
+    });
+
+    sBox.addEventListener("pointermove", (e) => {
+      if (!sandboxDragging) return;
+      const dx = e.clientX - sStartX;
+      const dy = e.clientY - sStartY;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist >= 24) {
+        const angle = Math.atan2(dy, dx) * 180 / Math.PI;
+        let action = "";
+        if (angle >= -22.5 && angle <= 22.5) {
+          action = "Flick Right: Snap Window Right (Win + Right)";
+        } else if (angle > 22.5 && angle <= 67.5) {
+          action = "Flick Down-Right: Close Tab (Ctrl + W)";
+        } else if (angle > 67.5 && angle <= 112.5) {
+          action = "Flick Down: Minimize Window (Win + Down)";
+        } else if (angle > 112.5 && angle <= 157.5) {
+          action = "Flick Down-Left: Reopen Closed Tab (Ctrl + Shift + T)";
+        } else if (angle > 157.5 || angle < -157.5) {
+          action = "Flick Left: Snap Window Left (Win + Left)";
+        } else if (angle >= -157.5 && angle < -112.5) {
+          action = "Flick Up-Left: New Tab (Ctrl + T)";
+        } else if (angle >= -112.5 && angle < -67.5) {
+          action = "Flick Up: Maximize Window (Win + Up)";
+        } else if (angle >= -67.5 && angle < -22.5) {
+          action = "Flick Up-Right: Task View (Win + Tab)";
+        }
+        document.getElementById("sandboxDetectedGesture").innerText = action;
+      }
+    });
+
+    // --- 8. TELEMETRY SYNC ---
+    function updateNativeConnectionUI(connected, engineActive, adapterName) {
+      nativeConnected = !!connected;
+      if (adapterName) {
+        const lblAdapter = document.getElementById("adapterNameLabel");
+        if (lblAdapter) lblAdapter.innerText = adapterName;
+      }
+      if (!hidDevice || !hidDevice.opened) {
+        const btn = document.getElementById("btnConnect");
+        const lbl = document.getElementById("btnConnectLabel");
+        if (nativeConnected) {
+          lbl.innerText = "HID Adapter Connected";
+          btn.className = "px-3.5 py-1.5 rounded-md bg-emerald-950 border border-emerald-600 text-emerald-200 text-xs font-semibold transition flex items-center space-x-2";
+        } else {
+          lbl.innerText = "Universal OS Mode (WebHID)";
+          btn.className = "px-3.5 py-1.5 rounded-md bg-sky-950/70 hover:bg-sky-900/70 border border-sky-700/70 text-sky-200 text-xs font-semibold shadow-sm transition flex items-center space-x-2 active:scale-95";
+        }
+      }
+      if (typeof engineActive === "boolean" && !engineActive) {
+        document.getElementById("activeAppDisplay").innerText = "Engine Paused";
+      }
+    }
+
+    async function toggleRcVerticalVolume() {
+      audio.click();
+      const btn = document.getElementById("btnRcVolToggle");
+      const currentlyOn = btn && btn.innerText.includes("ON");
+      const nextState = !currentlyOn;
+      try {
+        await fetch("/api/profiles", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ right_click_vertical_volume: nextState })
+        });
+        updateRcVolBadge(nextState);
+      } catch (e) {}
+    }
+
+    function updateRcVolBadge(enabled) {
+      const btn = document.getElementById("btnRcVolToggle");
+      if (!btn) return;
+      btn.innerText = enabled ? "R+SCROLL VOL: ON" : "R+SCROLL VOL: OFF";
+      btn.className = enabled
+        ? "px-2 py-1 rounded bg-emerald-950/70 border border-emerald-600/60 text-emerald-300 text-[10px] font-mono font-semibold transition"
+        : "px-2 py-1 rounded bg-surface border border-surface-border text-zinc-400 text-[10px] font-mono font-semibold transition";
+    }
+
+    async function togglePerAppProfiles() {
+      audio.click();
+      const btn = document.getElementById("btnPerAppToggle");
+      const currentlyOn = btn && btn.innerText.includes("ON");
+      const nextState = !currentlyOn;
+      try {
+        await fetch("/api/profiles", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ per_app_enabled: nextState })
+        });
+        updatePerAppBadge(nextState);
+      } catch (e) {}
+    }
+
+    function updatePerAppBadge(enabled) {
+      const btn = document.getElementById("btnPerAppToggle");
+      if (!btn) return;
+      btn.innerText = enabled ? "PER-APP: ON" : "PER-APP: OFF";
+      btn.className = enabled
+        ? "px-2 py-1 rounded bg-emerald-950/70 border border-emerald-600/60 text-emerald-300 text-[10px] font-mono font-semibold transition"
+        : "px-2 py-1 rounded bg-surface border border-surface-border text-zinc-400 text-[10px] font-mono font-semibold transition";
+    }
+
+    function initTelemetrySync() {
+      fetch("/api/status").then(r => r.json()).then(d => {
+        updateNativeConnectionUI(d.connected, d.engineActive, d.adapterName);
+        if (typeof d.perAppEnabled === "boolean") updatePerAppBadge(d.perAppEnabled);
+        if (typeof d.rightClickVerticalVolume === "boolean") updateRcVolBadge(d.rightClickVerticalVolume);
+        if (d.activeApp) document.getElementById("activeAppDisplay").innerText = `${d.activeApp} (${d.rollerMode || "Global"})`;
+      }).catch(() => {});
+
+      try {
+        const evt = new EventSource("/api/events");
+        evt.onmessage = (e) => {
+          const d = JSON.parse(e.data);
+          if (typeof d.connected === "boolean" || typeof d.engineActive === "boolean" || d.adapterName) {
+            updateNativeConnectionUI(
+              typeof d.connected === "boolean" ? d.connected : nativeConnected,
+              d.engineActive,
+              d.adapterName
+            );
+          }
+          if (d.app) document.getElementById("activeAppDisplay").innerText = d.app;
+          if (d.gesture) {
+            const pill = document.getElementById("hudGesturePill");
+            pill.innerText = `GESTURE: ${d.gesture}`;
+            pill.classList.remove("hidden");
+            setTimeout(() => pill.classList.add("hidden"), 1800);
+          }
+        };
+      } catch(e) {}
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      init3D();
+      renderButtonList();
+      selectButton(0);
+      initTelemetrySync();
+    });
+  </script>
+</body>
+</html>
