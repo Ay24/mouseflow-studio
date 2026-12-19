@@ -12,6 +12,7 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed `
   --add-data "$root\web\three.min.js;web" `
   --add-data "$root\web\GLTFLoader.js;web" `
   --add-data "$root\web\OrbitControls.js;web" `
+  --add-data "$root\web\models;web\models" `
   --add-data "$root\web\images;web\images" `
   "$root\app\universal_mouse_studio.py"
 

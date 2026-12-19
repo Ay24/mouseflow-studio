@@ -80,6 +80,69 @@ DEVICE_ADAPTERS = [
     }
 ]
 
+ARCHETYPES = {
+    "ergo_thumb_roller": {
+        "id": "ergo_thumb_roller",
+        "label": "Tier 1: Ergonomic + Thumb Roller",
+        "modelUrl": "/mouse.glb",
+        "capabilities": {
+            "sideButtons": True,
+            "horizontalRoller": True,
+            "wingButton": True,
+            "dpiButton": True,
+            "modeButton": True,
+        },
+    },
+    "gaming_tilt": {
+        "id": "gaming_tilt",
+        "label": "Tier 1: Gaming + Tilt Wheel",
+        "modelUrl": "/models/gaming_tilt.glb",
+        "capabilities": {
+            "sideButtons": True,
+            "horizontalRoller": True,
+            "wingButton": False,
+            "dpiButton": True,
+            "modeButton": True,
+        },
+    },
+    "symmetrical_5btn": {
+        "id": "symmetrical_5btn",
+        "label": "Tier 2: 5-Button Mouse",
+        "modelUrl": "/models/symmetrical_5btn.glb",
+        "capabilities": {
+            "sideButtons": True,
+            "horizontalRoller": False,
+            "wingButton": False,
+            "dpiButton": True,
+            "modeButton": False,
+        },
+    },
+    "vertical_ergo": {
+        "id": "vertical_ergo",
+        "label": "Tier 2: Vertical / Trackball",
+        "modelUrl": "/models/vertical_ergo.glb",
+        "capabilities": {
+            "sideButtons": True,
+            "horizontalRoller": False,
+            "wingButton": False,
+            "dpiButton": True,
+            "modeButton": False,
+        },
+    },
+    "basic_3btn": {
+        "id": "basic_3btn",
+        "label": "Tier 3: 3-Button Office Mouse",
+        "modelUrl": "/models/basic_3btn.glb",
+        "capabilities": {
+            "sideButtons": False,
+            "horizontalRoller": False,
+            "wingButton": False,
+            "dpiButton": False,
+            "modeButton": False,
+        },
+    },
+}
+
 # Win32 API Setup
 user32 = ctypes.windll.user32
 kernel32 = ctypes.windll.kernel32
@@ -113,6 +176,16 @@ user32.keybd_event.restype = None
 setupapi.SetupDiGetClassDevsW.restype = ctypes.c_void_p
 setupapi.SetupDiDestroyDeviceInfoList.argtypes = [ctypes.c_void_p]
 setupapi.SetupDiDestroyDeviceInfoList.restype = wintypes.BOOL
+setupapi.SetupDiEnumDeviceInterfaces.argtypes = [
+    ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+    wintypes.DWORD, ctypes.c_void_p,
+]
+setupapi.SetupDiEnumDeviceInterfaces.restype = wintypes.BOOL
+setupapi.SetupDiGetDeviceInterfaceDetailW.argtypes = [
+    ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+    wintypes.DWORD, ctypes.c_void_p, ctypes.c_void_p,
+]
+setupapi.SetupDiGetDeviceInterfaceDetailW.restype = wintypes.BOOL
 
 kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
 kernel32.OpenProcess.restype = ctypes.c_void_p
@@ -130,6 +203,46 @@ kernel32.CloseHandle.restype = wintypes.BOOL
 
 hid.HidD_SetFeature.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD]
 hid.HidD_SetFeature.restype = wintypes.BOOL
+hid.HidD_GetAttributes.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+hid.HidD_GetAttributes.restype = wintypes.BOOL
+hid.HidD_GetProductString.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wintypes.ULONG]
+hid.HidD_GetProductString.restype = wintypes.BOOL
+hid.HidD_GetPreparsedData.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+hid.HidD_GetPreparsedData.restype = wintypes.BOOL
+hid.HidD_FreePreparsedData.argtypes = [ctypes.c_void_p]
+hid.HidD_FreePreparsedData.restype = wintypes.BOOL
+hid.HidP_GetCaps.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+hid.HidP_GetCaps.restype = ctypes.c_long
+
+
+class HIDD_ATTRIBUTES(ctypes.Structure):
+    _fields_ = [
+        ("Size", wintypes.ULONG),
+        ("VendorID", wintypes.USHORT),
+        ("ProductID", wintypes.USHORT),
+        ("VersionNumber", wintypes.USHORT),
+    ]
+
+
+class HIDP_CAPS(ctypes.Structure):
+    _fields_ = [
+        ("Usage", wintypes.USHORT),
+        ("UsagePage", wintypes.USHORT),
+        ("InputReportByteLength", wintypes.USHORT),
+        ("OutputReportByteLength", wintypes.USHORT),
+        ("FeatureReportByteLength", wintypes.USHORT),
+        ("Reserved", wintypes.USHORT * 17),
+        ("NumberLinkCollectionNodes", wintypes.USHORT),
+        ("NumberInputButtonCaps", wintypes.USHORT),
+        ("NumberInputValueCaps", wintypes.USHORT),
+        ("NumberInputDataIndices", wintypes.USHORT),
+        ("NumberOutputButtonCaps", wintypes.USHORT),
+        ("NumberOutputValueCaps", wintypes.USHORT),
+        ("NumberOutputDataIndices", wintypes.USHORT),
+        ("NumberFeatureButtonCaps", wintypes.USHORT),
+        ("NumberFeatureValueCaps", wintypes.USHORT),
+        ("NumberFeatureDataIndices", wintypes.USHORT),
+    ]
 
 
 class POINT(ctypes.Structure):
@@ -174,6 +287,7 @@ def get_config_path():
 
 DEFAULT_CONFIG = {
     "per_app_enabled": True,
+    "selected_archetype": "auto",
     "right_click_vertical_volume": False,  # Enable for mice without a horizontal thumb roller
     "flick_threshold_px": 20,
     "browser_tabs_apps": ["chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe"],
@@ -292,6 +406,11 @@ profiles_config = load_config()
 app_state = {
     "hardware_connected": False,
     "adapter_name": "Universal Mouse (OS Mode)",
+    "archetype": "ergo_thumb_roller",
+    "detected_archetype": "ergo_thumb_roller",
+    "mouse_name": "Universal Mouse",
+    "capabilities": dict(ARCHETYPES["ergo_thumb_roller"]["capabilities"], hidSync=False),
+    "model_url": "/mouse.glb",
     "col04_path": None,
     "engine_enabled": True,
     "running": True,
@@ -403,6 +522,120 @@ def find_adapter_device():
         return found_path, found_adapter
     except Exception:
         return None, None
+
+
+def classify_mouse_archetype(vid: int, pid: int, name: str):
+    """Maps any connected Windows HID mouse to its closest 3D & capability archetype."""
+    n = (name or "").lower()
+
+    # 1. Amkette XS Flow Plus (2.4G or Bluetooth 04F3:026D/026E/026F)
+    if vid == 0x04F3 and pid in (0x026F, 0x026E, 0x026D):
+        return "ergo_thumb_roller", (name or "Amkette XS Flow Plus")
+
+    # 2. Tier 1: Ergonomic + Thumb Roller
+    if any(k in n for k in ("mx master", "xs flow", "keychron m6", "mt760")):
+        return "ergo_thumb_roller", (name or "Ergonomic Thumb-Roller Mouse")
+
+    # 3. Tier 1: Gaming + Tilt Wheel
+    if any(k in n for k in ("g502", "g604", "g903", "basilisk v3", "m720", "m705")):
+        return "gaming_tilt", (name or "Gaming Tilt-Wheel Mouse")
+
+    # 4. Tier 2: Vertical / Trackball
+    if any(k in n for k in ("vertical", "mx ergo", "m575", "lift", "trackball", "elecom", "evoluent")):
+        return "vertical_ergo", (name or "Vertical / Trackball Mouse")
+
+    # 5. Tier 3: Basic 3-Button Office Mouse
+    if any(k in n for k in ("pebble", "m350", "b100", "m90", "m171", "m185", "m186", "m235", "magic mouse")):
+        return "basic_3btn", (name or "3-Button Office Mouse")
+
+    # 6. Tier 2: Standard 5-Button Mouse (default for gaming/office mice)
+    return "symmetrical_5btn", (name or "5-Button Mouse")
+
+
+def detect_connected_mouse():
+    """Enumerates active Windows HID mice (UsagePage=1, Usage=2) to identify brand/tier."""
+    try:
+        GUID = ctypes.c_byte * 16
+        hid_guid = GUID()
+        hid.HidD_GetHidGuid(ctypes.byref(hid_guid))
+        dev_info = setupapi.SetupDiGetClassDevsW(ctypes.byref(hid_guid), None, None, 18)
+        if not dev_info or dev_info == ctypes.c_void_p(-1).value:
+            return None
+
+        class SP_DEVICE_INTERFACE_DATA(ctypes.Structure):
+            _fields_ = [
+                ("cbSize", wintypes.DWORD),
+                ("InterfaceClassGuid", GUID),
+                ("Flags", wintypes.DWORD),
+                ("Reserved", ctypes.POINTER(ctypes.c_ulong)),
+            ]
+
+        class SP_DEVICE_INTERFACE_DETAIL_DATA_W(ctypes.Structure):
+            _fields_ = [
+                ("cbSize", wintypes.DWORD),
+                ("DevicePath", wintypes.WCHAR * 500),
+            ]
+
+        best = None
+        idx = 0
+        while True:
+            data = SP_DEVICE_INTERFACE_DATA()
+            data.cbSize = ctypes.sizeof(SP_DEVICE_INTERFACE_DATA)
+            if not setupapi.SetupDiEnumDeviceInterfaces(dev_info, None, ctypes.byref(hid_guid), idx, ctypes.byref(data)):
+                break
+            needed = wintypes.DWORD()
+            detail = SP_DEVICE_INTERFACE_DETAIL_DATA_W()
+            detail.cbSize = 8
+            if setupapi.SetupDiGetDeviceInterfaceDetailW(
+                dev_info, ctypes.byref(data), ctypes.byref(detail),
+                ctypes.sizeof(detail), ctypes.byref(needed), None
+            ):
+                p = detail.DevicePath
+                h = kernel32.CreateFileW(p, 0, 3, None, 3, 0, None)
+                if h and h != ctypes.c_void_p(-1).value:
+                    try:
+                        ppd = ctypes.c_void_p()
+                        is_mouse = False
+                        if hid.HidD_GetPreparsedData(h, ctypes.byref(ppd)):
+                            caps = HIDP_CAPS()
+                            if hid.HidP_GetCaps(ppd, ctypes.byref(caps)) >= 0:
+                                is_mouse = (caps.UsagePage == 1 and caps.Usage == 2)
+                            hid.HidD_FreePreparsedData(ppd)
+                            attr = HIDD_ATTRIBUTES()
+                            attr.Size = ctypes.sizeof(HIDD_ATTRIBUTES)
+                            if hid.HidD_GetAttributes(h, ctypes.byref(attr)):
+                                buf = ctypes.create_unicode_buffer(256)
+                                hid.HidD_GetProductString(h, buf, 512)
+                                is_known_mouse = (attr.VendorID == 0x04F3 and attr.ProductID in (0x026F, 0x026E, 0x026D)) or ("mouse" in buf.value.lower())
+                                if is_mouse or is_known_mouse:
+                                    arch, mname = classify_mouse_archetype(attr.VendorID, attr.ProductID, buf.value)
+                                    priority = 3 if (attr.VendorID == 0x04F3 and attr.ProductID in (0x026F, 0x026E, 0x026D)) else (2 if buf.value else 1)
+                                    if not best or priority > best["priority"]:
+                                        best = {"archetype": arch, "mouseName": mname, "vid": attr.VendorID, "pid": attr.ProductID, "priority": priority}
+                    finally:
+                        kernel32.CloseHandle(h)
+            idx += 1
+
+        setupapi.SetupDiDestroyDeviceInfoList(dev_info)
+        return best
+    except Exception:
+        return None
+
+
+def apply_active_archetype(detected_info=None, hid_adapter_connected=False):
+    if detected_info:
+        app_state["detected_archetype"] = detected_info["archetype"]
+        app_state["mouse_name"] = detected_info["mouseName"]
+    sel = profiles_config.get("selected_archetype", "auto")
+    active_arch = app_state["detected_archetype"] if sel == "auto" else sel
+    if active_arch not in ARCHETYPES:
+        active_arch = "symmetrical_5btn"
+    spec = ARCHETYPES[active_arch]
+    app_state["archetype"] = active_arch
+    app_state["model_url"] = spec["modelUrl"]
+    caps = dict(spec["capabilities"])
+    caps["hidSync"] = bool(hid_adapter_connected)
+    app_state["capabilities"] = caps
 
 
 def send_hid_feature(report_id: int, payload: list) -> bool:
@@ -899,12 +1132,28 @@ def monitor_thread_fn(tray_ref):
             app_state["hardware_connected"] = is_conn
             app_state["adapter_name"] = adapter["name"] if adapter else "Universal Mouse (OS Mode)"
 
+            prev_arch = app_state["archetype"]
+            prev_name = app_state["mouse_name"]
+            detected = detect_connected_mouse()
+            apply_active_archetype(detected, is_conn)
+            if app_state["archetype"] != prev_arch or app_state["mouse_name"] != prev_name:
+                broadcast_event({
+                    "archetype": app_state["archetype"],
+                    "mouseName": app_state["mouse_name"],
+                    "modelUrl": app_state["model_url"],
+                    "capabilities": app_state["capabilities"],
+                })
+
             if is_conn and not was_connected:
                 time.sleep(0.4)
                 ensure_hardware_buttons_stock()
                 broadcast_event({
                     "connected": True,
                     "adapterName": app_state["adapter_name"],
+                    "archetype": app_state["archetype"],
+                    "mouseName": app_state["mouse_name"],
+                    "modelUrl": app_state["model_url"],
+                    "capabilities": app_state["capabilities"],
                     "engineActive": app_state["engine_enabled"],
                     "gesture": f"{app_state['adapter_name']} Connected",
                 })
@@ -915,10 +1164,14 @@ def monitor_thread_fn(tray_ref):
                 broadcast_event({
                     "connected": False,
                     "adapterName": app_state["adapter_name"],
+                    "archetype": app_state["archetype"],
+                    "mouseName": app_state["mouse_name"],
+                    "modelUrl": app_state["model_url"],
+                    "capabilities": app_state["capabilities"],
                     "engineActive": app_state["engine_enabled"],
                 })
                 if tray_ref[0]:
-                    tray_ref[0].title = f"{DISPLAY_NAME} - Universal Mode"
+                    tray_ref[0].title = f"{DISPLAY_NAME} - {app_state['mouse_name']}"
                     tray_ref[0].update_menu()
 
             was_connected = is_conn
@@ -976,6 +1229,13 @@ class StudioHandler(BaseHTTPRequestHandler):
             self._send_json(200, {
                 "connected": app_state["hardware_connected"],
                 "adapterName": app_state["adapter_name"],
+                "archetype": app_state["archetype"],
+                "detectedArchetype": app_state["detected_archetype"],
+                "selectedArchetype": profiles_config.get("selected_archetype", "auto"),
+                "mouseName": app_state["mouse_name"],
+                "modelUrl": app_state["model_url"],
+                "capabilities": app_state["capabilities"],
+                "archetypes": {k: {"id": v["id"], "label": v["label"]} for k, v in ARCHETYPES.items()},
                 "engineActive": app_state["engine_enabled"],
                 "startupEnabled": is_startup_enabled(),
                 "activeApp": app_state["active_app"],
@@ -1095,12 +1355,21 @@ class StudioHandler(BaseHTTPRequestHandler):
                 profiles_config["per_app_enabled"] = bool(body["per_app_enabled"])
             if "right_click_vertical_volume" in body:
                 profiles_config["right_click_vertical_volume"] = bool(body["right_click_vertical_volume"])
+            if "selected_archetype" in body:
+                profiles_config["selected_archetype"] = str(body["selected_archetype"])
+                apply_active_archetype(None, app_state["hardware_connected"])
+                broadcast_event({
+                    "archetype": app_state["archetype"],
+                    "mouseName": app_state["mouse_name"],
+                    "modelUrl": app_state["model_url"],
+                    "capabilities": app_state["capabilities"],
+                })
             if "gesture_map" in body and isinstance(body["gesture_map"], dict):
                 profiles_config["gesture_map"] = body["gesture_map"]
             save_config(profiles_config)
             app_state["active_roller_mode"] = resolve_roller_mode(app_state["active_app"])
             broadcast_event({"gesture": "Profiles Saved"})
-            self._send_json(200, {"ok": True, "config": profiles_config})
+            self._send_json(200, {"ok": True, "config": profiles_config, "archetype": app_state["archetype"], "modelUrl": app_state["model_url"], "capabilities": app_state["capabilities"]})
             return
 
         self._send_json(404, {"error": "Unknown endpoint"})

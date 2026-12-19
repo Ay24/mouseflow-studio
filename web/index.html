@@ -71,13 +71,20 @@
         <span class="text-sm font-bold tracking-tight text-white uppercase">Universal Mouse Studio</span>
       </div>
       <div class="h-3.5 w-px bg-surface-border"></div>
-      <div class="hidden md:flex items-center space-x-3 text-xs text-zinc-400 font-mono">
+      <div class="hidden md:flex items-center space-x-2.5 text-xs text-zinc-400 font-mono">
         <span class="flex items-center space-x-1.5">
           <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
           <span id="adapterNameLabel">Universal OS Mode</span>
         </span>
         <span class="text-zinc-600">&bull;</span>
-        <span>ANY 5-BUTTON / ERGONOMIC MOUSE</span>
+        <select id="archetypeSelect" onchange="onArchetypeSelectChange(this.value)" class="bg-surface-card border border-surface-border text-zinc-200 text-[11px] font-mono rounded px-2 py-1 focus:outline-none focus:border-blue-500">
+          <option value="auto">Auto-Detect Mouse</option>
+          <option value="ergo_thumb_roller">Tier 1: Ergonomic + Thumb Roller</option>
+          <option value="gaming_tilt">Tier 1: Gaming + Tilt Wheel</option>
+          <option value="symmetrical_5btn">Tier 2: 5-Button Mouse</option>
+          <option value="vertical_ergo">Tier 2: Vertical / Trackball</option>
+          <option value="basic_3btn">Tier 3: 3-Button Office Mouse</option>
+        </select>
       </div>
     </div>
 
@@ -722,12 +729,19 @@
       animate3D();
     }
 
-    // High-Detail PBR Hardware Assembly with Authentic CAD Geometry
-    function buildRealisticAmkettePBR() {
-      const knurlBump = generateKnurlBumpTexture();
+    let currentArchetype = "ergo_thumb_roller";
+    let currentCapabilities = { sideButtons: true, horizontalRoller: true, wingButton: true, dpiButton: true, modeButton: true, hidSync: false };
+    let currentModelUrl = "/mouse.glb";
 
-      // PBR Materials matching physical Amkette XS Flow Plus photos exactly:
-      // 1. Machined Champagne Brass / Gold Knurl Material (Vertical Center Wheel)
+    function buildRealisticAmkettePBR() {
+      loadMouseModel(currentModelUrl, currentArchetype);
+    }
+
+    function loadMouseModel(modelUrl, archetype) {
+      currentModelUrl = modelUrl || "/mouse.glb";
+      currentArchetype = archetype || "ergo_thumb_roller";
+
+      const knurlBump = generateKnurlBumpTexture();
       const brassKnurlMat = new THREE.MeshStandardMaterial({
         color: 0xd4af37,
         metalness: 0.94,
@@ -735,73 +749,92 @@
         bumpMap: knurlBump,
         bumpScale: 0.04
       });
-
-      // 2. Dark Gunmetal / Titanium Endcaps for Wheels & Bezels
       const darkEndcapMat = new THREE.MeshStandardMaterial({
         color: 0x181b22,
         metalness: 0.70,
         roughness: 0.35
       });
-
-      // 3. Deep Matte Black Soft-Touch PBT Finish for Palm Shell & Chassis
       const matteChassisMat = new THREE.MeshStandardMaterial({
-        color: 0x12141a,
-        metalness: 0.08,
-        roughness: 0.58
+        color: 0x14171f,
+        metalness: 0.10,
+        roughness: 0.54
       });
-
-      // 4. Smooth Micro-Switch Click Blades & Front Frame
       const clickBladeMat = new THREE.MeshStandardMaterial({
-        color: 0x141720,
-        metalness: 0.14,
-        roughness: 0.44
+        color: 0x181c26,
+        metalness: 0.16,
+        roughness: 0.42
       });
-
-      // 5. Ultra-Low Friction PTFE Teflon Glide Skates
       const skatesMat = new THREE.MeshStandardMaterial({
         color: 0x08090d,
         metalness: 0.05,
         roughness: 0.22
       });
 
+      // Clear previous model & lights cleanly
+      if (glbRoot) {
+        mouseGroup.remove(glbRoot);
+        glbRoot.traverse((c) => {
+          if (c.isMesh && c.geometry) c.geometry.dispose();
+        });
+        glbRoot = null;
+      }
+      if (rgbStripLight) { mouseGroup.remove(rgbStripLight); rgbStripLight = null; }
+      if (dpiLedMesh) { mouseGroup.remove(dpiLedMesh); dpiLedMesh = null; }
       interactiveMeshes = [];
+      explodedParts = { topShell: null, centerWheel: null, skatesBase: null, sideCradle: null, thumbRoller: null, sideButtons: [], wingButton: null };
 
       const loader = new THREE.GLTFLoader();
-      loader.load('mouse.glb', (gltf) => {
+      loader.load(currentModelUrl, (gltf) => {
         glbRoot = gltf.scene;
 
-        // The authentic CAD model consists of 5 precise factory meshes:
-        // Mesh 0: Vertical Center MagSpeed Scroll Wheel
-        // Mesh 1: Lower Chassis & Wing Flank
-        // Mesh 2: Front Click Paddles & Inner Frame
-        // Mesh 3: Bottom PTFE Skates Base
-        // Mesh 4: Top Palm Crest Shell & Thumb Wing Platform
+        // First measure raw bounds to normalize orientation & scale across all CAD sources
+        const rawBox = new THREE.Box3().setFromObject(glbRoot);
+        const rawSize = rawBox.getSize(new THREE.Vector3());
+        if (rawSize.x > rawSize.z * 1.15) {
+          glbRoot.rotation.y = Math.PI / 2;
+        }
+
+        const normBox = new THREE.Box3().setFromObject(glbRoot);
+        const normSize = normBox.getSize(new THREE.Vector3());
+        const maxDim = Math.max(normSize.x, normSize.y, normSize.z) || 1;
+        const scaleFactor = 2.25 / maxDim;
+        glbRoot.scale.multiplyScalar(scaleFactor);
+
+        const centeredBox = new THREE.Box3().setFromObject(glbRoot);
+        const center = centeredBox.getCenter(new THREE.Vector3());
+        glbRoot.position.x -= center.x;
+        glbRoot.position.y -= center.y - 0.10;
+        glbRoot.position.z -= center.z;
+
         let meshIdx = 0;
         glbRoot.traverse((child) => {
           if (child.isMesh) {
             child.castShadow = true;
             child.receiveShadow = true;
 
-            if (meshIdx === 0) {
-              // Center Wheel: Machined Champagne Brass
-              child.material = brassKnurlMat;
-              buttonMeshMap["btn_3"] = child;
-              explodedParts.centerWheel = child;
-            } else if (meshIdx === 3) {
-              // Skates Base
-              child.material = skatesMat;
-              explodedParts.skatesBase = child;
-            } else if (meshIdx === 4) {
-              // Top Palm Shell & Thumb Rest
-              child.material = matteChassisMat;
-              explodedParts.topShell = child;
-            } else if (meshIdx === 1) {
-              // Lower Chassis
-              child.material = matteChassisMat;
+            if (currentArchetype === "ergo_thumb_roller") {
+              if (meshIdx === 0) {
+                child.material = brassKnurlMat;
+                explodedParts.centerWheel = child;
+              } else if (meshIdx === 3) {
+                child.material = skatesMat;
+                explodedParts.skatesBase = child;
+              } else if (meshIdx === 4) {
+                child.material = matteChassisMat;
+                explodedParts.topShell = child;
+              } else if (meshIdx === 1) {
+                child.material = matteChassisMat;
+              } else {
+                child.material = clickBladeMat;
+                explodedParts.sideCradle = child;
+              }
+            } else if (currentArchetype === "gaming_tilt") {
+              child.material = (meshIdx % 5 === 0) ? darkEndcapMat : (meshIdx % 3 === 0 ? clickBladeMat : matteChassisMat);
+              if (meshIdx === 0) explodedParts.topShell = child;
+            } else if (currentArchetype === "basic_3btn") {
+              child.material = (meshIdx === 0) ? matteChassisMat : darkEndcapMat;
             } else {
-              // Front Click Paddles & Inner Frame (Mesh 2)
-              child.material = clickBladeMat;
-              explodedParts.sideCradle = child;
+              child.material = matteChassisMat;
             }
 
             interactiveMeshes.push(child);
@@ -809,79 +842,63 @@
           }
         });
 
-        // Scale factory CAD model to studio dimensions
-        glbRoot.scale.setScalar(18.0);
-
-        // Center geometry perfectly at origin
-        const box = new THREE.Box3().setFromObject(glbRoot);
-        const center = box.getCenter(new THREE.Vector3());
-        glbRoot.position.x = -center.x;
-        glbRoot.position.y = -center.y + 0.12;
-        glbRoot.position.z = -center.z;
         mouseGroup.add(glbRoot);
 
-        // Dynamic C-Channel Neon RGB Lighting:
-        // Nestled right into the thumb groove crease of the CAD model
-        rgbStripLight = new THREE.PointLight(0x00e5ff, 2.4, 2.6);
-        rgbStripLight.position.set(-0.46, 0.06, 0.02);
+        // Subtle studio accent light
+        rgbStripLight = new THREE.PointLight(0x00e5ff, currentArchetype === "basic_3btn" ? 0.8 : 2.0, 2.8);
+        rgbStripLight.position.set(-0.52, 0.12, 0.05);
         mouseGroup.add(rgbStripLight);
 
-        // Dynamic DPI LED Beacon:
-        dpiLedMesh = new THREE.PointLight(0x8b5cf6, 1.4, 0.9);
-        dpiLedMesh.position.set(0.18, 0.38, 0.16);
+        dpiLedMesh = new THREE.PointLight(0x8b5cf6, 1.2, 0.9);
+        dpiLedMesh.position.set(0.10, 0.42, 0.10);
         mouseGroup.add(dpiLedMesh);
       }, undefined, (err) => {
-        console.warn('GLB load error:', err);
+        console.warn("GLB load error:", err);
       });
     }
 
-    // Precise 3D Coordinate Raycast Button Resolver
+    // Archetype-Aware 3D Raycast Button Resolver
     function identifyButtonFromPoint(pt) {
       if (!pt) return null;
+      const caps = currentCapabilities || {};
 
-      // 1. Center MagSpeed Brass Wheel (Button 3)
-      if (pt.z < -0.32 && pt.z > -0.85 && pt.x >= 0.08 && pt.x <= 0.28 && pt.y > -0.05) {
-        return { id: 3, name: "3. Center Brass Wheel", desc: "MagSpeed Middle Click / Task View", key: "btn_3" };
+      // Center Scroll Wheel (Button 3)
+      if (pt.z < -0.22 && pt.z > -0.90 && Math.abs(pt.x) < 0.22 && pt.y > -0.08) {
+        return { id: 3, name: "3. Scroll Wheel Click", desc: "1x Middle Click / 2x Task View (Win+Tab)", key: "btn_3" };
       }
 
-      // 2. Primary Left Click Blade (Button 1)
-      if (pt.z < -0.32 && pt.x < 0.12 && pt.y > -0.05) {
-        return { id: 1, name: "1. Primary Left Click", desc: "Left Click / Primary Action", key: "btn_1" };
+      // Primary Left Click (Button 1)
+      if (pt.z < -0.20 && pt.x <= 0.02 && pt.y > -0.08) {
+        return { id: 1, name: "1. Primary Left Click", desc: "Standard Left Click", key: "btn_1" };
       }
 
-      // 3. Secondary Right Click Blade (Button 2)
-      if (pt.z < -0.32 && pt.x > 0.24 && pt.y > -0.05) {
-        return { id: 2, name: "2. Secondary Right Click", desc: "Right Click / Context Menu / Volume Hold", key: "btn_2" };
+      // Secondary Right Click (Button 2)
+      if (pt.z < -0.20 && pt.x > 0.02 && pt.y > -0.08) {
+        return { id: 2, name: "2. Secondary Right Click", desc: "Right Click / Hold + Scroll for Volume", key: "btn_2" };
       }
 
-      // 4. Top Mode Switch (Button 6) - Directly behind center wheel
-      if (pt.z >= -0.35 && pt.z < -0.12 && pt.x >= 0.06 && pt.x <= 0.30 && pt.y > 0.20) {
+      if (caps.modeButton && pt.z >= -0.35 && pt.z < -0.10 && Math.abs(pt.x) < 0.25 && pt.y > 0.18) {
         return { id: 6, name: "6. Top Mode Switch", desc: "Wheel Mode / Free-spin / Ratchet", key: "btn_6" };
       }
 
-      // 5. Top DPI Switch (Button 7) - Behind mode switch
-      if (pt.z >= -0.12 && pt.z <= 0.18 && pt.x >= 0.06 && pt.x <= 0.30 && pt.y > 0.22) {
-        return { id: 7, name: "7. Top DPI Switch", desc: "Cycle 5 Hardware DPI Stages (800-4000)", key: "btn_7" };
+      if (caps.dpiButton && pt.z >= -0.15 && pt.z <= 0.22 && Math.abs(pt.x) < 0.25 && pt.y > 0.18) {
+        return { id: 7, name: "7. DPI Switch", desc: "Cycle Hardware DPI Stages", key: "btn_7" };
       }
 
-      // 6. Lateral Thumb Roller (Buttons 8 & 9)
-      if (pt.x <= -0.22 && pt.y >= -0.06 && pt.y <= 0.22 && pt.z >= -0.30 && pt.z <= 0.12) {
-        return { id: 8, name: "8 & 9. Lateral Brass Roller", desc: "Horizontal Pan, Volume & Trackpad Slider", key: "btn_8" };
+      if (caps.horizontalRoller && pt.x <= -0.20 && pt.y >= -0.08 && pt.y <= 0.28 && pt.z >= -0.32 && pt.z <= 0.15) {
+        return { id: 8, name: "8 & 9. Horizontal / Tilt Roller", desc: "Smart Per-App Tabs / Virtual Desktops / Volume", key: "btn_8" };
       }
 
-      // 7. Side Front Button 4 (Forward) - Below thumb roller
-      if (pt.x <= -0.22 && pt.y < -0.04 && pt.y >= -0.16 && pt.z >= -0.24 && pt.z < 0.02) {
-        return { id: 4, name: "4. Side Front (Forward)", desc: "Browser Forward / Search", key: "btn_4" };
+      if (caps.sideButtons && pt.x <= -0.18 && pt.y >= -0.22 && pt.y <= 0.16 && pt.z >= -0.30 && pt.z < 0.04) {
+        return { id: 4, name: "4. Side Front (Forward)", desc: "1x Fwd / 2x Search / 3x Snip / Hold+Flick", key: "btn_4" };
       }
 
-      // 8. Side Rear Button 5 (Back) - Behind button 4
-      if (pt.x <= -0.22 && pt.y < -0.04 && pt.y >= -0.16 && pt.z >= 0.02 && pt.z <= 0.28) {
-        return { id: 5, name: "5. Side Rear (Back)", desc: "Browser Back / Alt+Tab", key: "btn_5" };
+      if (caps.sideButtons && pt.x <= -0.18 && pt.y >= -0.22 && pt.y <= 0.16 && pt.z >= 0.04 && pt.z <= 0.36) {
+        return { id: 5, name: "5. Side Rear (Back)", desc: "1x Back / 2x Alt+Tab / 3x Action Center / Hold+Flick", key: "btn_5" };
       }
 
-      // 9. Flared Thumb Wing Gesture Button (Button 10)
-      if (pt.x < -0.42 && pt.y < -0.08) {
-        return { id: 10, name: "10. Thumb Wing Button", desc: "Show Desktop (Win+D) / Windows Flick Gestures", key: "btn_10" };
+      if (caps.wingButton && pt.x < -0.38 && pt.y < -0.05) {
+        return { id: 10, name: "10. Thumb Wing Button", desc: "1x Show Desktop (Win+D) / Hold+Flick", key: "btn_10" };
       }
 
       return null;
@@ -1109,6 +1126,12 @@
       const c = document.getElementById("btnListContainer");
       c.innerHTML = "";
       buttons.forEach((b, idx) => {
+        const caps = currentCapabilities || {};
+        if ((b.id === 4 || b.id === 5) && !caps.sideButtons) return;
+        if (b.id === 6 && !caps.modeButton) return;
+        if (b.id === 7 && !caps.dpiButton) return;
+        if ((b.id === 8 || b.id === 9) && !caps.horizontalRoller) return;
+        if (b.id === 10 && !caps.wingButton) return;
         const row = document.createElement("div");
         row.id = `btnRow_${idx}`;
         const isSel = (idx === selectedButtonIndex);
@@ -1535,6 +1558,52 @@
     });
 
     // --- 8. TELEMETRY SYNC ---
+    function applyArchetypeUI(archetype, caps, mouseName, modelUrl, selectedArch) {
+      if (caps) currentCapabilities = caps;
+      if (archetype && modelUrl && (archetype !== currentArchetype || modelUrl !== currentModelUrl)) {
+        loadMouseModel(modelUrl, archetype);
+      } else if (archetype) {
+        currentArchetype = archetype;
+      }
+
+      const sel = document.getElementById("archetypeSelect");
+      if (sel && selectedArch) sel.value = selectedArch;
+
+      // Adapt visible tabs (hide vendor-only Lighting & Sensor tabs when no HID adapter is attached)
+      const showHidTabs = !!(caps && caps.hidSync);
+      const tabLightBtn = document.getElementById("tabBtn_lighting");
+      const tabSensBtn = document.getElementById("tabBtn_sensor");
+      if (tabLightBtn) tabLightBtn.style.display = showHidTabs ? "" : "none";
+      if (tabSensBtn) tabSensBtn.style.display = showHidTabs ? "" : "none";
+
+      // Adapt Gestures tab hint for mice without side buttons or without thumb roller
+      const gGrid = document.querySelector("#tab_gestures .grid");
+      if (gGrid && caps) {
+        gGrid.style.opacity = caps.sideButtons ? "1" : "0.35";
+      }
+
+      renderButtonList();
+      if (mouseName) {
+        document.getElementById("hudActionText").innerText =
+          `${mouseName} • ${caps && caps.hidSync ? "Native HID + Gesture Engine" : "Universal OS Gesture Engine"} Active.`;
+      }
+    }
+
+    async function onArchetypeSelectChange(val) {
+      audio.click();
+      try {
+        const resp = await fetch("/api/profiles", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ selected_archetype: val })
+        });
+        const data = await resp.json();
+        if (data.archetype) {
+          applyArchetypeUI(data.archetype, data.capabilities, null, data.modelUrl, val);
+        }
+      } catch (e) {}
+    }
+
     function updateNativeConnectionUI(connected, engineActive, adapterName) {
       nativeConnected = !!connected;
       if (adapterName) {
@@ -1608,6 +1677,7 @@
     function initTelemetrySync() {
       fetch("/api/status").then(r => r.json()).then(d => {
         updateNativeConnectionUI(d.connected, d.engineActive, d.adapterName);
+        if (d.archetype) applyArchetypeUI(d.archetype, d.capabilities, d.mouseName, d.modelUrl, d.selectedArchetype);
         if (typeof d.perAppEnabled === "boolean") updatePerAppBadge(d.perAppEnabled);
         if (typeof d.rightClickVerticalVolume === "boolean") updateRcVolBadge(d.rightClickVerticalVolume);
         if (d.activeApp) document.getElementById("activeAppDisplay").innerText = `${d.activeApp} (${d.rollerMode || "Global"})`;
@@ -1624,6 +1694,7 @@
               d.adapterName
             );
           }
+          if (d.archetype) applyArchetypeUI(d.archetype, d.capabilities, d.mouseName, d.modelUrl, null);
           if (d.app) document.getElementById("activeAppDisplay").innerText = d.app;
           if (d.gesture) {
             const pill = document.getElementById("hudGesturePill");
