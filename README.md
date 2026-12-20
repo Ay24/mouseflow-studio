@@ -194,6 +194,21 @@ python tests\test_mouseflow.py
 
 ---
 
+<details>
+<summary><strong>Security, SHA-256 Verification &amp; Windows SmartScreen</strong></summary>
+
+1. **Verifiable Clean Builds**: Releases are built from source on clean `windows-latest` GitHub Actions runners (see `.github/workflows/release.yml`) with a published `.sha256` checksum.
+2. **Verify Checksum (PowerShell)**:
+   ```powershell
+   Get-FileHash .\MouseFlowStudio.exe -Algorithm SHA256
+   ```
+   Compare the output against `MouseFlowStudio.exe.sha256` on the [Releases](https://github.com/Ay24/mouseflow-studio/releases/latest) page.
+3. **Windows SmartScreen ("Unknown publisher")**: Because MouseFlow Studio is free open-source software without a paid commercial Authenticode certificate, Windows SmartScreen may show a warning on first run. Click **More info** → **Run anyway** after verifying the SHA-256 hash.
+
+</details>
+
+---
+
 <div align="center">
 
 Released under the [MIT License](LICENSE) &bull; <a href="#mouseflow-studio">Back to Top ↑</a>
