@@ -224,6 +224,25 @@ class HIDD_ATTRIBUTES(ctypes.Structure):
     ]
 
 
+HID_GUID_TYPE = ctypes.c_byte * 16
+
+
+class SP_DEVICE_INTERFACE_DATA(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.DWORD),
+        ("InterfaceClassGuid", HID_GUID_TYPE),
+        ("Flags", wintypes.DWORD),
+        ("Reserved", ctypes.POINTER(ctypes.c_ulong)),
+    ]
+
+
+class SP_DEVICE_INTERFACE_DETAIL_DATA_W(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.DWORD),
+        ("DevicePath", wintypes.WCHAR * 500),
+    ]
+
+
 class HIDP_CAPS(ctypes.Structure):
     _fields_ = [
         ("Usage", wintypes.USHORT),
@@ -461,37 +480,11 @@ def resolve_roller_mode(proc_name: str) -> str:
 # ---------------------------------------------------------------------------
 def find_adapter_device():
     try:
-        GUID = ctypes.c_byte * 16
-        hid_guid = GUID()
+        hid_guid = HID_GUID_TYPE()
         hid.HidD_GetHidGuid(ctypes.byref(hid_guid))
         dev_info = setupapi.SetupDiGetClassDevsW(ctypes.byref(hid_guid), None, None, 18)
         if not dev_info or dev_info == ctypes.c_void_p(-1).value:
             return None, None
-
-        class SP_DEVICE_INTERFACE_DATA(ctypes.Structure):
-            _fields_ = [
-                ("cbSize", wintypes.DWORD),
-                ("InterfaceClassGuid", GUID),
-                ("Flags", wintypes.DWORD),
-                ("Reserved", ctypes.POINTER(ctypes.c_ulong)),
-            ]
-
-        class SP_DEVICE_INTERFACE_DETAIL_DATA_W(ctypes.Structure):
-            _fields_ = [
-                ("cbSize", wintypes.DWORD),
-                ("DevicePath", wintypes.WCHAR * 500),
-            ]
-
-        setupapi.SetupDiEnumDeviceInterfaces.argtypes = [
-            ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(GUID),
-            wintypes.DWORD, ctypes.POINTER(SP_DEVICE_INTERFACE_DATA),
-        ]
-        setupapi.SetupDiEnumDeviceInterfaces.restype = wintypes.BOOL
-        setupapi.SetupDiGetDeviceInterfaceDetailW.argtypes = [
-            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
-            wintypes.DWORD, ctypes.c_void_p, ctypes.c_void_p,
-        ]
-        setupapi.SetupDiGetDeviceInterfaceDetailW.restype = wintypes.BOOL
 
         idx = 0
         found_path = None
@@ -555,26 +548,11 @@ def classify_mouse_archetype(vid: int, pid: int, name: str):
 def detect_connected_mouse():
     """Enumerates active Windows HID mice (UsagePage=1, Usage=2) to identify brand/tier."""
     try:
-        GUID = ctypes.c_byte * 16
-        hid_guid = GUID()
+        hid_guid = HID_GUID_TYPE()
         hid.HidD_GetHidGuid(ctypes.byref(hid_guid))
         dev_info = setupapi.SetupDiGetClassDevsW(ctypes.byref(hid_guid), None, None, 18)
         if not dev_info or dev_info == ctypes.c_void_p(-1).value:
             return None
-
-        class SP_DEVICE_INTERFACE_DATA(ctypes.Structure):
-            _fields_ = [
-                ("cbSize", wintypes.DWORD),
-                ("InterfaceClassGuid", GUID),
-                ("Flags", wintypes.DWORD),
-                ("Reserved", ctypes.POINTER(ctypes.c_ulong)),
-            ]
-
-        class SP_DEVICE_INTERFACE_DETAIL_DATA_W(ctypes.Structure):
-            _fields_ = [
-                ("cbSize", wintypes.DWORD),
-                ("DevicePath", wintypes.WCHAR * 500),
-            ]
 
         best = None
         idx = 0
