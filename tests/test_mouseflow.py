@@ -6,7 +6,7 @@ import subprocess
 import urllib.request
 
 APP_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "app"))
-EXE_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "dist", "MouseFlowStudio.exe"))
+EXE_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "dist", "MouseFlowStudio", "MouseFlowStudio.exe"))
 sys.path.insert(0, APP_DIR)
 
 import universal_mouse_studio as mf

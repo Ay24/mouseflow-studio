@@ -160,12 +160,18 @@ flowchart LR
 
 ## Quick Start
 
-### Option 1: Standalone `.exe` (No Python Required)
-1. Download **`MouseFlowStudio.exe`** from [**Latest Releases**](https://github.com/Ay24/mouseflow-studio/releases/latest).
-2. Double-click **`MouseFlowStudio.exe`**.
-3. It runs in your Windows System Tray and opens the 3D Studio at **`http://127.0.0.1:57124`**.
+### Option 1: One-Line PowerShell Install (Recommended — Bypasses Browser SmartScreen)
+Open PowerShell and run:
+```powershell
+irm https://raw.githubusercontent.com/Ay24/mouseflow-studio/main/install.ps1 | iex
+```
+*Automatically downloads `MouseFlowStudio-win64.zip` from the latest GitHub Release, verifies its SHA-256 checksum, installs to `%LOCALAPPDATA%\MouseFlowStudio`, creates a Start Menu shortcut, and launches without browser Mark-of-the-Web.*
 
-### Option 2: Run from Source (Python 3.10+)
+### Option 2: Portable `.zip` Download
+1. Download **`MouseFlowStudio-win64.zip`** from [**Latest Releases**](https://github.com/Ay24/mouseflow-studio/releases/latest).
+2. Right-click the `.zip` → **Properties** → check **Unblock** (or run `Unblock-File .\MouseFlowStudio-win64.zip`), then extract and run **`MouseFlowStudio.exe`**.
+
+### Option 3: Run from Source (Python 3.10+)
 ```bash
 git clone https://github.com/Ay24/mouseflow-studio.git
 cd mouseflow-studio

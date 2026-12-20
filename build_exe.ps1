@@ -1,10 +1,11 @@
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 
-python -m PyInstaller --noconfirm --clean --onefile --windowed `
+python -m PyInstaller --noconfirm --clean --onedir --windowed `
   --name MouseFlowStudio `
   --icon "$root\app\studio.ico" `
   --version-file "$root\app\version_info.txt" `
+  --manifest "$root\app\app.manifest" `
   --distpath "$root\dist" `
   --workpath "$root\build" `
   --specpath "$root\app" `
@@ -17,9 +18,14 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed `
   --add-data "$root\web\images;web\images" `
   "$root\app\universal_mouse_studio.py"
 
-$exe = "$root\dist\MouseFlowStudio.exe"
-$hash = (Get-FileHash -Path $exe -Algorithm SHA256).Hash.ToLower()
-"$hash  MouseFlowStudio.exe" | Out-File -FilePath "$exe.sha256" -Encoding ascii
+$dir = "$root\dist\MouseFlowStudio"
+$zip = "$root\dist\MouseFlowStudio-win64.zip"
+if (Test-Path $zip) { Remove-Item -Force $zip }
+Compress-Archive -Path "$dir\*" -DestinationPath $zip -CompressionLevel Optimal
 
-Write-Host "`nBuild complete: $exe"
+$hash = (Get-FileHash -Path $zip -Algorithm SHA256).Hash.ToLower()
+"$hash  MouseFlowStudio-win64.zip" | Out-File -FilePath "$zip.sha256" -Encoding ascii
+
+Write-Host "`nBuild complete: $dir\MouseFlowStudio.exe"
+Write-Host "Archive: $zip"
 Write-Host "SHA-256: $hash"

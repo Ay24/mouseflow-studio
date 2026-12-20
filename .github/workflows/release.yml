@@ -30,7 +30,7 @@ jobs:
         run: |
           python -c "import sys; sys.path.insert(0, 'tests'); import test_mouseflow as t; t.test_classification_matrix(); t.test_8way_flicks(); t.test_per_app_profiles()"
 
-      - name: Build MouseFlowStudio.exe
+      - name: Build MouseFlowStudio (--onedir + zip)
         shell: pwsh
         run: .\build_exe.ps1
 
@@ -39,6 +39,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/MouseFlowStudio.exe
-            dist/MouseFlowStudio.exe.sha256
+            dist/MouseFlowStudio-win64.zip
+            dist/MouseFlowStudio-win64.zip.sha256
           generate_release_notes: true
