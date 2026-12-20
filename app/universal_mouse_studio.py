@@ -517,8 +517,51 @@ def find_adapter_device():
         return None, None
 
 
-def classify_mouse_archetype(vid: int, pid: int, name: str):
-    """Maps any connected Windows HID mouse to its closest 3D & capability archetype."""
+class HIDP_RANGE(ctypes.Structure):
+    _fields_ = [
+        ("UsageMin", wintypes.USHORT),
+        ("UsageMax", wintypes.USHORT),
+        ("StringMin", wintypes.USHORT),
+        ("StringMax", wintypes.USHORT),
+        ("DesignatorMin", wintypes.USHORT),
+        ("DesignatorMax", wintypes.USHORT),
+        ("DataIndexMin", wintypes.USHORT),
+        ("DataIndexMax", wintypes.USHORT),
+    ]
+
+
+class HIDP_CAPS_UNION(ctypes.Union):
+    _fields_ = [("Range", HIDP_RANGE), ("Raw", wintypes.USHORT * 8)]
+
+
+class HIDP_ITEM_CAPS(ctypes.Structure):
+    _fields_ = [
+        ("UsagePage", wintypes.USHORT),
+        ("ReportID", ctypes.c_ubyte),
+        ("IsAlias", ctypes.c_ubyte),
+        ("BitField", wintypes.USHORT),
+        ("LinkCollection", wintypes.USHORT),
+        ("LinkUsage", wintypes.USHORT),
+        ("LinkUsagePage", wintypes.USHORT),
+        ("IsRange", ctypes.c_ubyte),
+        ("IsStringRange", ctypes.c_ubyte),
+        ("IsDesignatorRange", ctypes.c_ubyte),
+        ("IsAbsolute", ctypes.c_ubyte),
+        ("ReportCount", wintypes.USHORT),
+        ("Reserved2", wintypes.USHORT),
+        ("Reserved", wintypes.ULONG * 9),
+        ("u", HIDP_CAPS_UNION),
+    ]
+
+
+hid.HidP_GetButtonCaps.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.POINTER(wintypes.USHORT), ctypes.c_void_p]
+hid.HidP_GetButtonCaps.restype = ctypes.c_long
+hid.HidP_GetValueCaps.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.POINTER(wintypes.USHORT), ctypes.c_void_p]
+hid.HidP_GetValueCaps.restype = ctypes.c_long
+
+
+def classify_mouse_archetype(vid: int, pid: int, name: str, button_count: int = 5, has_ac_pan: bool = False):
+    """Maps any connected Windows HID mouse to its 3D & capability archetype using name + live HID descriptor."""
     n = (name or "").lower()
 
     # 1. Amkette XS Flow Plus (2.4G or Bluetooth 04F3:026D/026E/026F)
@@ -529,19 +572,23 @@ def classify_mouse_archetype(vid: int, pid: int, name: str):
     if any(k in n for k in ("mx master", "xs flow", "keychron m6", "mt760")):
         return "ergo_thumb_roller", (name or "Ergonomic Thumb-Roller Mouse")
 
-    # 3. Tier 1: Gaming + Tilt Wheel
-    if any(k in n for k in ("g502", "g604", "g903", "basilisk v3", "m720", "m705")):
-        return "gaming_tilt", (name or "Gaming Tilt-Wheel Mouse")
-
-    # 4. Tier 2: Vertical / Trackball
+    # 3. Tier 2: Vertical / Trackball
     if any(k in n for k in ("vertical", "mx ergo", "m575", "lift", "trackball", "elecom", "evoluent")):
         return "vertical_ergo", (name or "Vertical / Trackball Mouse")
 
-    # 5. Tier 3: Basic 3-Button Office Mouse
+    # 4. Tier 1: Gaming / Multi-Button + Tilt/Horizontal Wheel (Name OR real HID AC Pan descriptor!)
+    if has_ac_pan and button_count >= 5:
+        return "gaming_tilt", (name or "Tilt-Wheel Multi-Button Mouse")
+    if any(k in n for k in ("g502", "g604", "g903", "basilisk v3", "m720", "m705")):
+        return "gaming_tilt", (name or "Gaming Tilt-Wheel Mouse")
+
+    # 5. Tier 3: Basic 3-Button Office Mouse (Name OR real HID <=3 buttons!)
     if any(k in n for k in ("pebble", "m350", "b100", "m90", "m171", "m185", "m186", "m235", "magic mouse")):
         return "basic_3btn", (name or "3-Button Office Mouse")
+    if button_count > 0 and button_count <= 3 and not has_ac_pan:
+        return "basic_3btn", (name or "3-Button Office Mouse")
 
-    # 6. Tier 2: Standard 5-Button Mouse (default for gaming/office mice)
+    # 6. Tier 2: Standard 5-Button Mouse
     return "symmetrical_5btn", (name or "5-Button Mouse")
 
 
@@ -574,22 +621,50 @@ def detect_connected_mouse():
                     try:
                         ppd = ctypes.c_void_p()
                         is_mouse = False
+                        button_count = 5
+                        has_ac_pan = False
                         if hid.HidD_GetPreparsedData(h, ctypes.byref(ppd)):
                             caps = HIDP_CAPS()
                             if hid.HidP_GetCaps(ppd, ctypes.byref(caps)) >= 0:
                                 is_mouse = (caps.UsagePage == 1 and caps.Usage == 2)
+                                if is_mouse:
+                                    if caps.NumberInputButtonCaps > 0:
+                                        bc_len = wintypes.USHORT(caps.NumberInputButtonCaps)
+                                        bc = (HIDP_ITEM_CAPS * bc_len.value)()
+                                        if hid.HidP_GetButtonCaps(0, bc, ctypes.byref(bc_len), ppd) >= 0:
+                                            btns = 0
+                                            for bi in range(bc_len.value):
+                                                if bc[bi].UsagePage == 9:
+                                                    btns = max(btns, bc[bi].u.Range.UsageMax if bc[bi].IsRange else 1)
+                                            if btns > 0:
+                                                button_count = btns
+                                    if caps.NumberInputValueCaps > 0:
+                                        vc_len = wintypes.USHORT(caps.NumberInputValueCaps)
+                                        vc = (HIDP_ITEM_CAPS * vc_len.value)()
+                                        if hid.HidP_GetValueCaps(0, vc, ctypes.byref(vc_len), ppd) >= 0:
+                                            has_ac_pan = any(
+                                                vc[vi].UsagePage == 0x0C and (vc[vi].u.Range.UsageMin == 0x238 or vc[vi].u.Range.UsageMax == 0x238)
+                                                for vi in range(vc_len.value)
+                                            )
                             hid.HidD_FreePreparsedData(ppd)
-                            attr = HIDD_ATTRIBUTES()
-                            attr.Size = ctypes.sizeof(HIDD_ATTRIBUTES)
-                            if hid.HidD_GetAttributes(h, ctypes.byref(attr)):
-                                buf = ctypes.create_unicode_buffer(256)
-                                hid.HidD_GetProductString(h, buf, 512)
-                                is_known_mouse = (attr.VendorID == 0x04F3 and attr.ProductID in (0x026F, 0x026E, 0x026D)) or ("mouse" in buf.value.lower())
+                        attr = HIDD_ATTRIBUTES()
+                        attr.Size = ctypes.sizeof(HIDD_ATTRIBUTES)
+                        if hid.HidD_GetAttributes(h, ctypes.byref(attr)):
+                            buf = ctypes.create_unicode_buffer(256)
+                            hid.HidD_GetProductString(h, buf, 512)
+                            pname_low = buf.value.lower()
+                            if "touchpad" not in pname_low and "trackpad" not in pname_low:
+                                is_known_mouse = (attr.VendorID == 0x04F3 and attr.ProductID in (0x026F, 0x026E, 0x026D)) or ("mouse" in pname_low)
                                 if is_mouse or is_known_mouse:
-                                    arch, mname = classify_mouse_archetype(attr.VendorID, attr.ProductID, buf.value)
+                                    arch, mname = classify_mouse_archetype(attr.VendorID, attr.ProductID, buf.value, button_count, has_ac_pan)
                                     priority = 3 if (attr.VendorID == 0x04F3 and attr.ProductID in (0x026F, 0x026E, 0x026D)) else (2 if buf.value else 1)
                                     if not best or priority > best["priority"]:
-                                        best = {"archetype": arch, "mouseName": mname, "vid": attr.VendorID, "pid": attr.ProductID, "priority": priority}
+                                        best = {
+                                            "archetype": arch, "mouseName": mname,
+                                            "vid": attr.VendorID, "pid": attr.ProductID,
+                                            "buttonCount": button_count, "hasAcPan": has_ac_pan,
+                                            "priority": priority,
+                                        }
                     finally:
                         kernel32.CloseHandle(h)
             idx += 1
@@ -1103,7 +1178,7 @@ def monitor_thread_fn(tray_ref):
                 label = f"{proc} ({mode})" if profiles_config.get("per_app_enabled", True) else "Global Mode"
                 broadcast_event({"app": label, "rollerMode": mode})
 
-        if tick % 10 == 0:
+        if tick % 5 == 0:
             path, adapter = find_adapter_device()
             is_conn = bool(path)
             app_state["col04_path"] = path

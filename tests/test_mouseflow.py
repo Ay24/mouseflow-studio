@@ -117,13 +117,15 @@ def test_exe_live_e2e():
             print(f"  [OK] {m}: HTTP 200, {len(data)} bytes, valid glTF header")
 
         # Switch through all 5 archetypes via POST /api/profiles
+        det_arch = mf.detect_connected_mouse()["archetype"]
+        det_caps = mf.ARCHETYPES[det_arch]["capabilities"]
         for arch, exp_side, exp_roller, exp_wing in [
             ("ergo_thumb_roller", True, True, True),
             ("gaming_tilt", True, True, False),
             ("symmetrical_5btn", True, False, False),
             ("vertical_ergo", True, False, False),
             ("basic_3btn", False, False, False),
-            ("auto", True, True, True),
+            ("auto", det_caps["sideButtons"], det_caps["horizontalRoller"], det_caps["wingButton"]),
         ]:
             req = urllib.request.Request(
                 "http://127.0.0.1:57124/api/profiles",
