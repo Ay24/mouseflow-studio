@@ -172,6 +172,8 @@ user32.DispatchMessageW.argtypes = [ctypes.POINTER(wintypes.MSG)]
 user32.DispatchMessageW.restype = ctypes.c_longlong
 user32.keybd_event.argtypes = [wintypes.BYTE, wintypes.BYTE, wintypes.DWORD, ctypes.c_ulonglong]
 user32.keybd_event.restype = None
+user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
+user32.GetAsyncKeyState.restype = ctypes.c_short
 
 setupapi.SetupDiGetClassDevsW.restype = ctypes.c_void_p
 setupapi.SetupDiDestroyDeviceInfoList.argtypes = [ctypes.c_void_p]
@@ -628,7 +630,7 @@ def detect_connected_mouse():
                             if hid.HidP_GetCaps(ppd, ctypes.byref(caps)) >= 0:
                                 is_mouse = (caps.UsagePage == 1 and caps.Usage == 2)
                                 if is_mouse:
-                                    if caps.NumberInputButtonCaps > 0:
+                                    if 0 < caps.NumberInputButtonCaps < 64:
                                         bc_len = wintypes.USHORT(caps.NumberInputButtonCaps)
                                         bc = (HIDP_ITEM_CAPS * bc_len.value)()
                                         if hid.HidP_GetButtonCaps(0, bc, ctypes.byref(bc_len), ppd) >= 0:
@@ -638,7 +640,7 @@ def detect_connected_mouse():
                                                     btns = max(btns, bc[bi].u.Range.UsageMax if bc[bi].IsRange else 1)
                                             if btns > 0:
                                                 button_count = btns
-                                    if caps.NumberInputValueCaps > 0:
+                                    if 0 < caps.NumberInputValueCaps < 64:
                                         vc_len = wintypes.USHORT(caps.NumberInputValueCaps)
                                         vc = (HIDP_ITEM_CAPS * vc_len.value)()
                                         if hid.HidP_GetValueCaps(0, vc, ctypes.byref(vc_len), ppd) >= 0:
@@ -1052,10 +1054,13 @@ def mouse_proc(nCode, wParam, lParam):
 
     elif wParam == WM_MOUSEWHEEL:
         delta = ctypes.c_short((info.mouseData >> 16) & 0xFFFF).value
-        if engine_state["rbutton_down"] and profiles_config.get("right_click_vertical_volume", False):
-            engine_state["rbutton_used_for_volume"] = True
-            action_queue.put_nowait(("volume", delta > 0))
-            return 1
+        if engine_state["rbutton_down"]:
+            if not (user32.GetAsyncKeyState(0x02) & 0x8000):
+                engine_state["rbutton_down"] = False
+            elif profiles_config.get("right_click_vertical_volume", False):
+                engine_state["rbutton_used_for_volume"] = True
+                action_queue.put_nowait(("volume", delta > 0))
+                return 1
         if engine_state["is_gesture_active"] and engine_state["gesture_button"] == "BUTTON_4":
             action_queue.put_nowait(("zoom", delta > 0))
             return 1
@@ -1068,9 +1073,12 @@ def mouse_proc(nCode, wParam, lParam):
     elif wParam == WM_MOUSEHWHEEL:
         delta = ctypes.c_short((info.mouseData >> 16) & 0xFFFF).value
         if engine_state["rbutton_down"]:
-            engine_state["rbutton_used_for_volume"] = True
-            action_queue.put_nowait(("volume", delta > 0))
-            return 1
+            if not (user32.GetAsyncKeyState(0x02) & 0x8000):
+                engine_state["rbutton_down"] = False
+            else:
+                engine_state["rbutton_used_for_volume"] = True
+                action_queue.put_nowait(("volume", delta > 0))
+                return 1
         action_queue.put_nowait(("roller", "RIGHT" if delta > 0 else "LEFT"))
         return 1
 
@@ -1441,8 +1449,20 @@ def create_tray_icon_image():
     return img
 
 
+def get_active_port_file():
+    return os.path.join(os.path.dirname(get_config_path()), "active_port.txt")
+
+
 def open_studio_ui(icon=None, item=None):
-    webbrowser.open(f"http://127.0.0.1:{PORT}")
+    port = PORT
+    try:
+        pf = get_active_port_file()
+        if os.path.isfile(pf):
+            with open(pf, "r", encoding="utf-8") as f:
+                port = int(f.read().strip())
+    except Exception:
+        port = PORT
+    webbrowser.open(f"http://127.0.0.1:{port}")
 
 
 def main():
@@ -1453,7 +1473,18 @@ def main():
 
     is_bg = "--background" in sys.argv
 
-    server = ThreadingHTTPServer(("127.0.0.1", PORT), StudioHandler)
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", PORT), StudioHandler)
+    except OSError:
+        server = ThreadingHTTPServer(("127.0.0.1", 0), StudioHandler)
+
+    actual_port = server.server_address[1]
+    try:
+        with open(get_active_port_file(), "w", encoding="utf-8") as f:
+            f.write(str(actual_port))
+    except Exception:
+        pass
+
     srv_thread = threading.Thread(target=server.serve_forever, daemon=True)
     srv_thread.start()
 
