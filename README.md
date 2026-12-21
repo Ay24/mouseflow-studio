@@ -160,18 +160,14 @@ flowchart LR
 
 ## Quick Start
 
-### Option 1: One-Line PowerShell Install (Recommended — Bypasses Browser SmartScreen)
+### Option 1: One-Line PowerShell Install (Recommended — Zero `.exe`, No SmartScreen Warnings)
 Open PowerShell and run:
 ```powershell
 irm https://raw.githubusercontent.com/Ay24/mouseflow-studio/main/install.ps1 | iex
 ```
-*Automatically downloads `MouseFlowStudio-win64.zip` from the latest GitHub Release, verifies its SHA-256 checksum, installs to `%LOCALAPPDATA%\MouseFlowStudio`, creates a Start Menu shortcut, and launches without browser Mark-of-the-Web.*
+*Automatically checks/installs Python 3.10+, sets up an isolated `.venv` in `%LOCALAPPDATA%\MouseFlowStudio`, creates a Start Menu shortcut running silently via `pythonw.exe`, and launches immediately — with **no unsigned `.exe`** to trigger SmartScreen or Defender.*
 
-### Option 2: Portable `.zip` Download
-1. Download **`MouseFlowStudio-win64.zip`** from [**Latest Releases**](https://github.com/Ay24/mouseflow-studio/releases/latest).
-2. Right-click the `.zip` → **Properties** → check **Unblock** (or run `Unblock-File .\MouseFlowStudio-win64.zip`), then extract and run **`MouseFlowStudio.exe`**.
-
-### Option 3: Run from Source (Python 3.10+)
+### Option 2: Run Manually from Source (Python 3.10+)
 ```bash
 git clone https://github.com/Ay24/mouseflow-studio.git
 cd mouseflow-studio
@@ -179,12 +175,12 @@ pip install -r requirements.txt
 python app/universal_mouse_studio.py
 ```
 
-### Build `.exe` &amp; Run End-to-End Tests
+### Option 3: Build a Local `.exe` Yourself (Optional)
 ```powershell
-# Build standalone executable -> dist\MouseFlowStudio.exe
+# Build standalone executable -> dist\MouseFlowStudio\MouseFlowStudio.exe
 .\build_exe.ps1
 
-# Run classification, 8-way flick, per-app, live HID, and .exe E2E tests
+# Run unit tests
 python tests\test_mouseflow.py
 ```
 
@@ -203,14 +199,21 @@ python tests\test_mouseflow.py
 <details>
 <summary><strong>Security, SHA-256 Verification &amp; Windows SmartScreen</strong></summary>
 
-1. **Verifiable Clean Builds**: Releases are built from source on clean `windows-latest` GitHub Actions runners (see `.github/workflows/release.yml`) with a published `.sha256` checksum.
-2. **Verify Checksum (PowerShell)**:
-   ```powershell
-   Get-FileHash .\MouseFlowStudio.exe -Algorithm SHA256
-   ```
-   Compare the output against `MouseFlowStudio.exe.sha256` on the [Releases](https://github.com/Ay24/mouseflow-studio/releases/latest) page.
-3. **Windows SmartScreen ("Unknown publisher")**: Because MouseFlow Studio is free open-source software without a paid commercial Authenticode certificate, Windows SmartScreen may show a warning on first run. Click **More info** → **Run anyway** after verifying the SHA-256 hash.
+1. **Verifiable Clean &amp; Signed Builds**: Releases are built from source on clean `windows-latest` GitHub Actions runners, code-signed with RFC 3161 SHA-256 timestamping, and Authenticode-verified before publishing (see [`.github/workflows/release.yml`](.github/workflows/release.yml) and [`docs/RELEASE_AND_SIGNING.md`](docs/RELEASE_AND_SIGNING.md)).
 
+2. **Verify Authenticode Signature &amp; Checksums (PowerShell)**:
+   ```powershell
+   Get-AuthenticodeSignature .\MouseFlowStudio.exe | Format-List Status, SignerCertificate, TimeStamperCertificate
+   Get-FileHash .\MouseFlowStudio.exe -Algorithm SHA256
+   Get-FileHash .\MouseFlowStudio-win64.zip -Algorithm SHA256
+   ```
+   Compare the hashes against `MouseFlowStudio.exe.sha256`, `MouseFlowStudio-win64.zip.sha256`, or `SHA256SUMS.txt` on the [Releases](https://github.com/Ay24/mouseflow-studio/releases/latest) page.
+
+3. **Windows SmartScreen ("Unknown publisher")**: Because MouseFlow Studio is free open-source software **without a paid commercial Authenticode certificate**, Windows SmartScreen shows a warning on first run for new users. After verifying the SHA-256 hash, click **More info** → **Run anyway**.
+
+   To remove this warning entirely for all users, the executable must be code-signed with an **EV Code Signing certificate** from a Microsoft-trusted CA (e.g. DigiCert, Sectigo). That is the only mechanism SmartScreen trusts immediately without per-user "Run anyway." Without it, every new download from an unknown publisher will show the warning — this is by design in Windows and cannot be worked around from code alone.
+
+4. **Defender false-positive reduction**: The build disables UPX compression (`--upx-disable`), since UPX-packed binaries are a common malware packer signature that heuristics frequently flag. The app also uses Win32 low-level mouse/keyboard hooks (`WH_MOUSE_LL`, `WH_KEYBOARD_LL`) and synthetic keystroke injection as its core gesture-engine functionality — this is legitimate, but behaviorally similar to what Defender watches for, so occasional heuristic alerts are possible on some machines.
 </details>
 
 ---

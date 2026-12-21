@@ -118,11 +118,22 @@
     <div class="flex items-center space-x-2.5 overflow-hidden text-ellipsis whitespace-nowrap">
       <span class="text-zinc-500 font-mono uppercase text-[10px] tracking-wider">HARDWARE TWIN</span>
       <span class="text-zinc-700">&bull;</span>
-      <span id="hudActionText" class="text-zinc-300 font-mono text-[11px]">Studio HDR Lighting Active. Click any button or knurled wheel on the 3D model to customize.</span>
+      <span id="hudActionText" class="text-zinc-300 font-mono text-[11px]">Click any button or wheel on the 3D mouse below to customize its action.</span>
     </div>
     <div id="hudGesturePill" class="hidden px-2 py-0.5 rounded bg-blue-950/80 border border-blue-600/60 text-blue-300 font-mono text-[10px] font-semibold">
       GESTURE: NONE
     </div>
+  </div>
+
+  <!-- USER-FRIENDLY QUICK START GUIDE (DISMISSIBLE) -->
+  <div id="quickStartBanner" class="bg-blue-950/25 border-b border-blue-800/30 px-6 py-2 text-[11px] text-zinc-300 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+      <span class="px-2 py-0.5 rounded bg-blue-600/20 border border-blue-500/40 text-blue-300 font-semibold text-[10px] uppercase tracking-wide">Quick Start</span>
+      <span><strong class="text-white">1.</strong> Your mouse is auto-detected (or pick a layout in the top bar).</span>
+      <span><strong class="text-white">2.</strong> <strong class="text-blue-300">Click any button</strong> on the 3D mouse to remap it.</span>
+      <span><strong class="text-white">3.</strong> Hold a side/wing button &amp; <strong class="text-emerald-300">flick</strong> for trackpad-style window gestures.</span>
+    </div>
+    <button onclick="document.getElementById('quickStartBanner').classList.add('hidden')" class="text-zinc-400 hover:text-white text-[10px] font-mono px-2 py-0.5 rounded border border-surface-border hover:border-zinc-500 transition">Dismiss</button>
   </div>
 
   <!-- MAIN WORKSPACE -->
@@ -157,6 +168,12 @@
         <!-- 3D Canvas Viewport (Properly Framed & Centered) -->
         <div class="relative flex-1 w-full min-h-[490px] rounded-lg overflow-hidden bg-[#06070a] border border-surface-border-subtle flex items-center justify-center">
           <canvas id="viewport3d" class="w-full h-full block"></canvas>
+
+          <!-- Model Loading Indicator -->
+          <div id="modelLoadingBadge" class="hidden absolute top-3 left-3 pointer-events-none px-2.5 py-1 rounded bg-surface/90 border border-blue-500/40 text-[10px] font-mono text-blue-300 flex items-center space-x-2 backdrop-blur-sm z-20">
+            <span class="w-2 h-2 rounded-full bg-blue-400 animate-pulse"></span>
+            <span>Loading 3D mouse model...</span>
+          </div>
 
           <!-- Floating 3D Hover Tooltip -->
           <div id="tooltip3d" class="hidden absolute pointer-events-none px-3 py-1.5 rounded bg-[#10131b]/95 border border-zinc-700/80 text-xs shadow-2xl z-20 backdrop-blur-md transform -translate-x-1/2 -translate-y-full transition-all duration-75">
@@ -732,14 +749,39 @@
     let currentArchetype = "ergo_thumb_roller";
     let currentCapabilities = { sideButtons: true, horizontalRoller: true, wingButton: true, dpiButton: true, modeButton: true, hidSync: false };
     let currentModelUrl = "/mouse.glb";
+    let modelLoadGeneration = 0;
+
+    function disposeObject3D(obj) {
+      if (!obj) return;
+      obj.traverse((c) => {
+        if (c.isMesh && c.geometry) c.geometry.dispose();
+      });
+    }
+
+    function clearMouseGroup() {
+      if (!mouseGroup) return;
+      while (mouseGroup.children.length > 0) {
+        const child = mouseGroup.children[0];
+        mouseGroup.remove(child);
+        disposeObject3D(child);
+      }
+      glbRoot = null;
+      rgbStripLight = null;
+      dpiLedMesh = null;
+      interactiveMeshes = [];
+      explodedParts = { topShell: null, centerWheel: null, skatesBase: null, sideCradle: null, thumbRoller: null, sideButtons: [], wingButton: null };
+    }
 
     function buildRealisticAmkettePBR() {
       loadMouseModel(currentModelUrl, currentArchetype);
     }
 
     function loadMouseModel(modelUrl, archetype) {
+      const loadGen = ++modelLoadGeneration;
       currentModelUrl = modelUrl || "/mouse.glb";
       currentArchetype = archetype || "ergo_thumb_roller";
+      const loadingBadge = document.getElementById("modelLoadingBadge");
+      if (loadingBadge) loadingBadge.classList.remove("hidden");
 
       const knurlBump = generateKnurlBumpTexture();
       const brassKnurlMat = new THREE.MeshStandardMaterial({
@@ -770,21 +812,18 @@
         roughness: 0.22
       });
 
-      // Clear previous model & lights cleanly
-      if (glbRoot) {
-        mouseGroup.remove(glbRoot);
-        glbRoot.traverse((c) => {
-          if (c.isMesh && c.geometry) c.geometry.dispose();
-        });
-        glbRoot = null;
-      }
-      if (rgbStripLight) { mouseGroup.remove(rgbStripLight); rgbStripLight = null; }
-      if (dpiLedMesh) { mouseGroup.remove(dpiLedMesh); dpiLedMesh = null; }
-      interactiveMeshes = [];
-      explodedParts = { topShell: null, centerWheel: null, skatesBase: null, sideCradle: null, thumbRoller: null, sideButtons: [], wingButton: null };
+      // Clear previous model & lights cleanly before starting async load
+      clearMouseGroup();
 
       const loader = new THREE.GLTFLoader();
       loader.load(currentModelUrl, (gltf) => {
+        // Discard stale async loads if a newer model switch was requested
+        if (loadGen !== modelLoadGeneration) {
+          disposeObject3D(gltf.scene);
+          return;
+        }
+        // Guarantee mouseGroup is completely empty before adding the new model
+        clearMouseGroup();
         glbRoot = gltf.scene;
 
         // First measure raw bounds to normalize orientation & scale across all CAD sources
@@ -852,8 +891,10 @@
         dpiLedMesh = new THREE.PointLight(0x8b5cf6, 1.2, 0.9);
         dpiLedMesh.position.set(0.10, 0.42, 0.10);
         mouseGroup.add(dpiLedMesh);
+        if (loadingBadge) loadingBadge.classList.add("hidden");
       }, undefined, (err) => {
         console.warn("GLB load error:", err);
+        if (loadGen === modelLoadGeneration && loadingBadge) loadingBadge.classList.add("hidden");
       });
     }
 

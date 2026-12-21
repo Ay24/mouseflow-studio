@@ -1,7 +1,7 @@
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 
-python -m PyInstaller --noconfirm --clean --onedir --windowed `
+python -m PyInstaller --noconfirm --clean --onedir --windowed --upx-disable `
   --name MouseFlowStudio `
   --icon "$root\app\studio.ico" `
   --version-file "$root\app\version_info.txt" `
