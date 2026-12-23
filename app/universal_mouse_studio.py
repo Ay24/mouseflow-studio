@@ -14,6 +14,7 @@ Core Features:
 - Windows System Tray Icon + Startup Integration
 """
 
+import errno
 import os
 import sys
 import time
@@ -200,6 +201,8 @@ kernel32.CreateFileW.argtypes = [
     wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
     ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p
 ]
+kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
+kernel32.CreateMutexW.restype = wintypes.HANDLE
 kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
 kernel32.CloseHandle.restype = wintypes.BOOL
 
@@ -335,6 +338,9 @@ def load_config():
                 data = json.load(f)
             merged = dict(DEFAULT_CONFIG)
             merged.update(data)
+            threshold = merged["flick_threshold_px"]
+            if type(threshold) is not int or not 5 <= threshold <= 100:
+                merged["flick_threshold_px"] = DEFAULT_CONFIG["flick_threshold_px"]
             return merged
     except Exception:
         pass
@@ -344,8 +350,10 @@ def load_config():
 def save_config(cfg):
     path = get_config_path()
     try:
-        with open(path, "w", encoding="utf-8") as f:
+        temporary_path = path + ".tmp"
+        with open(temporary_path, "w", encoding="utf-8") as f:
             json.dump(cfg, f, indent=2)
+        os.replace(temporary_path, path)
         return True
     except Exception:
         return False
@@ -423,6 +431,7 @@ def get_foreground_process_name() -> str:
 # Global Shared State & Event Bus
 # ---------------------------------------------------------------------------
 profiles_config = load_config()
+config_lock = threading.Lock()
 
 app_state = {
     "hardware_connected": False,
@@ -906,15 +915,44 @@ def execute_gesture(dir_code):
     broadcast_event({"gesture": desc})
 
 
+def cancel_gesture():
+    engine_state["is_gesture_active"] = False
+    if engine_state["alt_tab_open"]:
+        engine_state["alt_tab_open"] = False
+        action_queue.put_nowait(("release_alt",))
+
+
+def toggle_gesture_engine():
+    app_state["engine_enabled"] = not app_state["engine_enabled"]
+    cancel_gesture()
+    engine_state["rbutton_down"] = False
+    engine_state["rbutton_used_for_volume"] = False
+    engine_state["win_key_down"] = False
+    broadcast_event({"engineActive": app_state["engine_enabled"]})
+
+
 def action_worker_fn():
     """Executes all keystrokes, Win32 window actions, and SSE broadcasts off the hook thread."""
-    while app_state["running"]:
+    alt_deadline = 0.0
+    while True:
+        if alt_deadline and (
+            not app_state["running"] or not app_state["engine_enabled"] or time.monotonic() >= alt_deadline
+        ):
+            send_key_fast(0x12, SCAN_LEFT_ALT, 0x0002)
+            alt_deadline = 0.0
+        if not app_state["running"]:
+            return
         try:
-            item = action_queue.get(timeout=0.5)
+            timeout = min(0.5, max(0, alt_deadline - time.monotonic())) if alt_deadline else 0.5
+            item = action_queue.get(timeout=timeout)
         except queue.Empty:
+            continue
+        if not app_state["running"]:
             continue
         try:
             kind = item[0]
+            if not app_state["engine_enabled"] and kind != "release_alt":
+                continue
             if kind == "gesture":
                 execute_gesture(item[1])
             elif kind == "shortcut":
@@ -931,7 +969,13 @@ def action_worker_fn():
                 trigger_instant_alt_tab()
             elif kind == "alt_tab_step":
                 up_dir = item[1]
-                if not item[2]:
+                deadline = item[2] + 3.0
+                if time.monotonic() >= deadline:
+                    continue
+                if alt_deadline != deadline:
+                    if alt_deadline:
+                        send_key_fast(0x12, SCAN_LEFT_ALT, 0x0002)
+                    alt_deadline = deadline
                     send_key_fast(0x12, SCAN_LEFT_ALT, 0)
                     time.sleep(0.015)
                 if up_dir:
@@ -945,10 +989,18 @@ def action_worker_fn():
                     time.sleep(0.01)
                     send_key_fast(0x09, SCAN_TAB, 0x0002)
             elif kind == "release_alt":
-                send_key_fast(0x12, SCAN_LEFT_ALT, 0x0002)
-                broadcast_event({"gesture": "Alt+Tab Committed"})
+                if alt_deadline:
+                    send_key_fast(0x12, SCAN_LEFT_ALT, 0x0002)
+                    alt_deadline = 0.0
+                    broadcast_event({"gesture": "Alt+Tab Committed"})
             elif kind == "btn10_timeout":
-                if engine_state["is_gesture_active"] and engine_state["gesture_button"] == "BUTTON_10" and not engine_state["direction_locked"] and not engine_state["alt_tab_open"]:
+                if (
+                    engine_state["is_gesture_active"]
+                    and engine_state["gesture_button"] == "BUTTON_10"
+                    and engine_state["start_time"] == item[1]
+                    and not engine_state["direction_locked"]
+                    and not engine_state["alt_tab_open"]
+                ):
                     engine_state["is_gesture_active"] = False
                     send_shortcut_instant(["WIN", "D"])
                     broadcast_event({"gesture": "Show Desktop"})
@@ -961,21 +1013,20 @@ def mouse_proc(nCode, wParam, lParam):
     if info.dwExtraInfo == SYNTHETIC_MARKER:
         return user32.CallNextHookEx(None, nCode, wParam, lParam)
 
-    now = time.time()
+    now = time.monotonic()
+    if engine_state["is_gesture_active"] and now - engine_state["start_time"] >= 3.0:
+        cancel_gesture()
 
     if wParam == WM_MOUSEMOVE:
         if engine_state["is_gesture_active"]:
-            if now - engine_state["start_time"] > 3.0:
-                engine_state["is_gesture_active"] = False
-                return user32.CallNextHookEx(None, nCode, wParam, lParam)
-
-            if engine_state["gesture_button"] == "BUTTON_10" and now > engine_state["expire_time"]:
-                engine_state["is_gesture_active"] = False
+            if engine_state["alt_tab_open"] or (
+                engine_state["gesture_button"] == "BUTTON_10" and now > engine_state["expire_time"]
+            ):
                 return user32.CallNextHookEx(None, nCode, wParam, lParam)
 
             dx = info.pt.x - engine_state["start_x"]
             dy = info.pt.y - engine_state["start_y"]
-            thresh = int(profiles_config.get("flick_threshold_px", 20))
+            thresh = profiles_config["flick_threshold_px"]
             d = classify_8way(dx, dy, threshold=thresh)
             if d and d != engine_state["direction_locked"]:
                 engine_state["direction_locked"] = d
@@ -996,6 +1047,7 @@ def mouse_proc(nCode, wParam, lParam):
         return user32.CallNextHookEx(None, nCode, wParam, lParam)
 
     elif wParam == WM_XBUTTONDOWN:
+        cancel_gesture()
         btn_id = (info.mouseData >> 16) & 0xFFFF
         b_name = "BUTTON_5" if btn_id == 1 else "BUTTON_4"
         engine_state["is_gesture_active"] = True
@@ -1065,9 +1117,8 @@ def mouse_proc(nCode, wParam, lParam):
             action_queue.put_nowait(("zoom", delta > 0))
             return 1
         elif engine_state["is_gesture_active"] and engine_state["gesture_button"] in ("BUTTON_5", "BUTTON_10"):
-            was_open = engine_state["alt_tab_open"]
             engine_state["alt_tab_open"] = True
-            action_queue.put_nowait(("alt_tab_step", delta > 0, was_open))
+            action_queue.put_nowait(("alt_tab_step", delta > 0, engine_state["start_time"]))
             return 1
 
     elif wParam == WM_MOUSEHWHEEL:
@@ -1096,14 +1147,14 @@ def kbd_proc(nCode, wParam, lParam):
     if vk in (0x5B, 0x5C):
         engine_state["win_key_down"] = is_down
         if not is_down and engine_state["alt_tab_open"] and engine_state["gesture_button"] == "BUTTON_10":
-            engine_state["alt_tab_open"] = False
-            engine_state["is_gesture_active"] = False
-            action_queue.put_nowait(("release_alt",))
-            return 1
+            cancel_gesture()
 
     if vk == 0x44:  # 'D'
-        now = time.time()
+        now = time.monotonic()
         if is_down and engine_state["win_key_down"]:
+            if engine_state["is_gesture_active"] and engine_state["gesture_button"] == "BUTTON_10":
+                return 1
+            cancel_gesture()
             pt = POINT()
             user32.GetCursorPos(ctypes.byref(pt))
             engine_state["is_gesture_active"] = True
@@ -1113,7 +1164,7 @@ def kbd_proc(nCode, wParam, lParam):
             engine_state["start_time"] = now
             engine_state["expire_time"] = now + 0.45
             engine_state["direction_locked"] = None
-            threading.Timer(0.46, lambda: action_queue.put_nowait(("btn10_timeout",))).start()
+            threading.Timer(0.46, lambda: action_queue.put_nowait(("btn10_timeout", now))).start()
             return 1
 
     return user32.CallNextHookEx(None, nCode, wParam, lParam)
@@ -1303,7 +1354,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 "rollerMode": app_state["active_roller_mode"],
                 "perAppEnabled": profiles_config.get("per_app_enabled", True),
                 "rightClickVerticalVolume": profiles_config.get("right_click_vertical_volume", False),
-                "port": PORT,
+                "port": self.server.server_port,
             })
             return
 
@@ -1406,18 +1457,36 @@ class StudioHandler(BaseHTTPRequestHandler):
             return
 
         if req_path == "/api/engine/toggle":
-            app_state["engine_enabled"] = not app_state["engine_enabled"]
-            broadcast_event({"engineActive": app_state["engine_enabled"]})
+            toggle_gesture_engine()
             self._send_json(200, {"engineActive": app_state["engine_enabled"]})
             return
 
         if req_path == "/api/profiles":
-            if "per_app_enabled" in body:
-                profiles_config["per_app_enabled"] = bool(body["per_app_enabled"])
-            if "right_click_vertical_volume" in body:
-                profiles_config["right_click_vertical_volume"] = bool(body["right_click_vertical_volume"])
+            if not isinstance(body, dict):
+                self._send_json(400, {"error": "Expected a JSON object"})
+                return
+            threshold = body.get("flick_threshold_px", DEFAULT_CONFIG["flick_threshold_px"])
+            if type(threshold) is not int or not 5 <= threshold <= 100:
+                self._send_json(400, {"error": "Flick distance must be an integer from 5 to 100 px"})
+                return
+
+            with config_lock:
+                updated = profiles_config.copy()
+                for key in ("per_app_enabled", "right_click_vertical_volume"):
+                    if key in body:
+                        updated[key] = bool(body[key])
+                if "flick_threshold_px" in body:
+                    updated["flick_threshold_px"] = threshold
+                if isinstance(body.get("gesture_map"), dict):
+                    updated["gesture_map"] = body["gesture_map"]
+                if "selected_archetype" in body:
+                    updated["selected_archetype"] = str(body["selected_archetype"])
+                if not save_config(updated):
+                    self._send_json(500, {"error": "Could not save profiles"})
+                    return
+                profiles_config = updated
+
             if "selected_archetype" in body:
-                profiles_config["selected_archetype"] = str(body["selected_archetype"])
                 apply_active_archetype(None, app_state["hardware_connected"])
                 broadcast_event({
                     "archetype": app_state["archetype"],
@@ -1425,9 +1494,6 @@ class StudioHandler(BaseHTTPRequestHandler):
                     "modelUrl": app_state["model_url"],
                     "capabilities": app_state["capabilities"],
                 })
-            if "gesture_map" in body and isinstance(body["gesture_map"], dict):
-                profiles_config["gesture_map"] = body["gesture_map"]
-            save_config(profiles_config)
             app_state["active_roller_mode"] = resolve_roller_mode(app_state["active_app"])
             broadcast_event({"gesture": "Profiles Saved"})
             self._send_json(200, {"ok": True, "config": profiles_config, "archetype": app_state["archetype"], "modelUrl": app_state["model_url"], "capabilities": app_state["capabilities"]})
@@ -1466,8 +1532,12 @@ def open_studio_ui(icon=None, item=None):
 
 
 def main():
-    mutex = kernel32.CreateMutexW(None, True, MUTEX_NAME)
-    if kernel32.GetLastError() == 183:
+    mutex = kernel32.CreateMutexW(None, False, MUTEX_NAME)
+    mutex_error = kernel32.GetLastError()
+    if not mutex:
+        raise ctypes.WinError(mutex_error)
+    if mutex_error == 183:
+        kernel32.CloseHandle(mutex)
         open_studio_ui()
         return
 
@@ -1475,7 +1545,9 @@ def main():
 
     try:
         server = ThreadingHTTPServer(("127.0.0.1", PORT), StudioHandler)
-    except OSError:
+    except OSError as error:
+        if error.errno != errno.EADDRINUSE and error.winerror not in (10013, 10048):
+            raise
         server = ThreadingHTTPServer(("127.0.0.1", 0), StudioHandler)
 
     actual_port = server.server_address[1]
@@ -1499,24 +1571,46 @@ def main():
     mon_thread.start()
 
     def toggle_engine(icon, item):
-        app_state["engine_enabled"] = not app_state["engine_enabled"]
-        broadcast_event({"engineActive": app_state["engine_enabled"]})
+        toggle_gesture_engine()
         icon.update_menu()
 
     def toggle_per_app(icon, item):
-        profiles_config["per_app_enabled"] = not profiles_config.get("per_app_enabled", True)
-        save_config(profiles_config)
+        global profiles_config
+        with config_lock:
+            updated = profiles_config.copy()
+            updated["per_app_enabled"] = not updated.get("per_app_enabled", True)
+            if not save_config(updated):
+                broadcast_event({"gesture": "Could not save profiles"})
+                return
+            profiles_config = updated
         app_state["active_roller_mode"] = resolve_roller_mode(app_state["active_app"])
         icon.update_menu()
 
     def toggle_rc_vert_vol(icon, item):
-        profiles_config["right_click_vertical_volume"] = not profiles_config.get("right_click_vertical_volume", False)
-        save_config(profiles_config)
+        global profiles_config
+        with config_lock:
+            updated = profiles_config.copy()
+            updated["right_click_vertical_volume"] = not updated.get("right_click_vertical_volume", False)
+            if not save_config(updated):
+                broadcast_event({"gesture": "Could not save profiles"})
+                return
+            profiles_config = updated
         icon.update_menu()
 
+    sync_pending = threading.Lock()
+
     def sync_stock(icon, item):
-        ok = ensure_hardware_buttons_stock()
-        broadcast_event({"gesture": "EEPROM Synced" if ok else "Universal OS Mode (No HID Adapter)"})
+        if not sync_pending.acquire(blocking=False):
+            return
+
+        def run_sync():
+            try:
+                ok = ensure_hardware_buttons_stock()
+                broadcast_event({"gesture": "EEPROM Synced" if ok else "Universal OS Mode (No HID Adapter)"})
+            finally:
+                sync_pending.release()
+
+        threading.Thread(target=run_sync, daemon=True).start()
 
     def toggle_startup(icon, item):
         set_startup_enabled(not is_startup_enabled())
@@ -1524,6 +1618,8 @@ def main():
 
     def quit_app(icon, item):
         app_state["running"] = False
+        action_queue.put_nowait(("shutdown",))
+        wk_thread.join(timeout=1)
         if app_state["hook_thread_id"]:
             user32.PostThreadMessageW(app_state["hook_thread_id"], WM_QUIT, 0, 0)
         try:

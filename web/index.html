@@ -452,6 +452,15 @@
             </div>
           </div>
 
+          <form id="flickSettings" class="flex flex-wrap items-center gap-2 text-xs text-zinc-300">
+            <label for="flickDistance">Flick distance</label>
+            <input id="flickDistance" type="number" min="5" max="100" step="1" value="20" required
+                   class="w-16 rounded bg-surface border border-surface-border px-2 py-1">
+            <span>px</span>
+            <button id="saveFlickSettings" type="submit" class="hidden rounded border border-surface-border px-2 py-1">Save gesture settings</button>
+            <span id="flickSettingsStatus" role="status">Sandbox only</span>
+          </form>
+
           <!-- Sandbox Area -->
           <div id="gestureSandbox" class="relative h-44 rounded-lg bg-surface border border-dashed border-zinc-700 flex flex-col items-center justify-center cursor-crosshair select-none transition hover:border-zinc-500">
             <div id="sandboxArrow" class="text-3xl text-zinc-400 transition-transform duration-100">
@@ -1548,6 +1557,43 @@
     // --- 7. GESTURE SANDBOX ---
     let sandboxDragging = false;
     let sStartX = 0, sStartY = 0;
+    const flickDistance = document.getElementById("flickDistance");
+    const saveFlickSettings = document.getElementById("saveFlickSettings");
+    const flickSettingsStatus = document.getElementById("flickSettingsStatus");
+
+    async function initFlickSettings() {
+      try {
+        const response = await fetch("/api/profiles", { signal: AbortSignal.timeout(5000) });
+        if (!response.ok) return;
+        const { config } = await response.json();
+        flickDistance.value = config.flick_threshold_px ?? 20;
+        saveFlickSettings.classList.remove("hidden");
+        flickSettingsStatus.textContent = "";
+      } catch {
+        // The standalone preview can still use the sandbox.
+      }
+    }
+
+    document.getElementById("flickSettings").addEventListener("submit", async event => {
+      event.preventDefault();
+      saveFlickSettings.disabled = true;
+      const settings = { flick_threshold_px: flickDistance.valueAsNumber };
+      try {
+        const response = await fetch("/api/profiles", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(settings),
+          signal: AbortSignal.timeout(5000)
+        });
+        if (!response.ok) throw new Error("Save failed");
+        flickSettingsStatus.textContent = "Saved";
+      } catch {
+        flickSettingsStatus.textContent = "Could not save gesture settings";
+      } finally {
+        saveFlickSettings.disabled = false;
+      }
+    });
+
     const sBox = document.getElementById("gestureSandbox");
 
     sBox.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -1574,7 +1620,7 @@
       const dy = e.clientY - sStartY;
       const dist = Math.hypot(dx, dy);
 
-      if (dist >= 24) {
+      if (dist >= (flickDistance.validity.valid ? flickDistance.valueAsNumber : 20)) {
         const angle = Math.atan2(dy, dx) * 180 / Math.PI;
         let action = "";
         if (angle >= -22.5 && angle <= 22.5) {
@@ -1752,6 +1798,7 @@
       renderButtonList();
       selectButton(0);
       initTelemetrySync();
+      initFlickSettings();
     });
   </script>
 </body>

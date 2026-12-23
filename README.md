@@ -175,6 +175,8 @@ pip install -r requirements.txt
 python app/universal_mouse_studio.py
 ```
 
+In the Gestures tab, set **Flick distance** anywhere from 5 to 100 pixels and select **Save gesture settings**. The sandbox uses the entered value immediately. The Windows gesture engine uses the saved value. If port 57124 is occupied, open Studio from the tray icon to use its assigned port.
+
 ### Option 3: Build a Local `.exe` Yourself (Optional)
 ```powershell
 # Build standalone executable -> dist\MouseFlowStudio\MouseFlowStudio.exe
